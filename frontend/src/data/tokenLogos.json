@@ -19,6 +19,10 @@
     "source": "https://app.hyperliquid.xyz/coins/ADA.svg",
     "src": "/token-logos/5c85eff43a2f0dc8.svg"
   },
+  "AERO/USDT": {
+    "source": "https://app.hyperliquid.xyz/coins/AERO.svg",
+    "src": "/token-logos/9d6f7bdc3621ea71.png"
+  },
   "AIXBT/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/AIXBT.svg",
     "src": "/token-logos/895d5a006ab42ad2.svg"
@@ -115,6 +119,10 @@
     "source": "https://app.hyperliquid.xyz/coins/BOME.svg",
     "src": "/token-logos/4194f067dff26401.svg"
   },
+  "BRETT/USDT": {
+    "source": "https://app.hyperliquid.xyz/coins/BRETT.svg",
+    "src": "/token-logos/7dc4a2378afc295d.png"
+  },
   "BSV/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/BSV.svg",
     "src": "/token-logos/907602c1fd8c3a1c.svg"
@@ -126,6 +134,10 @@
   "CAKE/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/CAKE.svg",
     "src": "/token-logos/af3e043e47ac5b39.svg"
+  },
+  "CASHCAT/USDT": {
+    "source": "https://app.hyperliquid.xyz/coins/CASHCAT.svg",
+    "src": "/token-logos/3f96adaa0e3747fe.svg"
   },
   "CC/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/CC.svg",
@@ -162,6 +174,10 @@
   "DOT/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/DOT.svg",
     "src": "/token-logos/eeb8fe43686e638f.svg"
+  },
+  "DRV/USDC": {
+    "source": "https://app.hyperliquid.xyz/coins/DRV_spot.svg",
+    "src": "/token-logos/51604e9afccb5244.svg"
   },
   "DYDX/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/DYDX.svg",
@@ -227,6 +243,10 @@
     "source": "https://app.hyperliquid.xyz/coins/GMX.svg",
     "src": "/token-logos/0d226a181501ce82.svg"
   },
+  "GOAT/USDT": {
+    "source": "https://app.hyperliquid.xyz/coins/GOAT.svg",
+    "src": "/token-logos/120c345acff00008.png"
+  },
   "GRAM/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/GRAM.svg",
     "src": "/token-logos/f49a6525978d8d39.svg"
@@ -246,6 +266,14 @@
   "HEMI/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/HEMI.svg",
     "src": "/token-logos/6c5bec219120d802.svg"
+  },
+  "HMSTR/USDT": {
+    "source": "https://app.hyperliquid.xyz/coins/HMSTR.svg",
+    "src": "/token-logos/072888e44b924948.png"
+  },
+  "HTAO/USDC": {
+    "source": "https://app.hyperliquid.xyz/coins/HTAO_spot.svg",
+    "src": "/token-logos/f2b67eef1ef2247e.svg"
   },
   "HYPE/USDC": {
     "source": "https://app.hyperliquid.xyz/coins/HYPE.svg",
@@ -311,6 +339,14 @@
     "source": "https://app.hyperliquid.xyz/coins/LUNC.svg",
     "src": "/token-logos/864c90faed7fe29a.svg"
   },
+  "KNEIRO/USDT": {
+    "source": "https://app.hyperliquid.xyz/coins/NEIRO.svg",
+    "src": "/token-logos/fab6c4a6ecb52c21.png"
+  },
+  "KNTQ/USDC": {
+    "source": "https://app.hyperliquid.xyz/coins/KNTQ_spot.svg",
+    "src": "/token-logos/35166352ace82890.svg"
+  },
   "KPEPE/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/PEPE.svg",
     "src": "/token-logos/308d0c7db463372b.svg"
@@ -355,6 +391,10 @@
     "source": "https://app.hyperliquid.xyz/coins/MEGA.svg",
     "src": "/token-logos/02419b220e441733.svg"
   },
+  "MELANIA/USDT": {
+    "source": "https://app.hyperliquid.xyz/coins/MELANIA.svg",
+    "src": "/token-logos/03674561210bebe9.png"
+  },
   "MEME/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/MEME.svg",
     "src": "/token-logos/4553de6be1216127.svg"
@@ -379,9 +419,17 @@
     "source": "https://app.hyperliquid.xyz/coins/MON.svg",
     "src": "/token-logos/9e043f128331e9f9.svg"
   },
+  "MOODENG/USDT": {
+    "source": "https://app.hyperliquid.xyz/coins/MOODENG.svg",
+    "src": "/token-logos/127bf1e0086ce4ba.png"
+  },
   "MORPHO/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/MORPHO.svg",
     "src": "/token-logos/35c74f92cfb8df09.svg"
+  },
+  "MOVE/USDT": {
+    "source": "https://app.hyperliquid.xyz/coins/MOVE.svg",
+    "src": "/token-logos/bf2e42ddd0299246.svg"
   },
   "NEAR/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/NEAR.svg",
@@ -399,6 +447,10 @@
     "source": "https://app.hyperliquid.xyz/coins/NOT.svg",
     "src": "/token-logos/81a440ccc59c55bd.svg"
   },
+  "NVDAX/USDC": {
+    "source": "https://app.hyperliquid.xyz/coins/NVDAX_spot.svg",
+    "src": "/token-logos/d762088d373fd697.svg"
+  },
   "NXPC/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/NXPC.svg",
     "src": "/token-logos/a793072987778c8d.svg"
@@ -406,6 +458,10 @@
   "ONDO/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/ONDO.svg",
     "src": "/token-logos/ee512442a4257951.svg"
+  },
+  "ONEAR/USDC": {
+    "source": "https://app.hyperliquid.xyz/coins/NEAR.svg",
+    "src": "/token-logos/6b7ba2fef66324ee.svg"
   },
   "OP/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/OP.svg",
@@ -435,6 +491,10 @@
     "source": "https://app.hyperliquid.xyz/coins/POLYX.svg",
     "src": "/token-logos/1a2bb226662322f0.svg"
   },
+  "PONS/USDT": {
+    "source": "https://app.hyperliquid.xyz/coins/PONS.svg",
+    "src": "/token-logos/afd2a7560eabc1bb.svg"
+  },
   "POPCAT/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/POPCAT.svg",
     "src": "/token-logos/a27b6afc07491881.svg"
@@ -459,6 +519,10 @@
     "source": "https://app.hyperliquid.xyz/coins/PYTH.svg",
     "src": "/token-logos/ffed9bb23156fa73.svg"
   },
+  "QQQX/USDC": {
+    "source": "https://app.hyperliquid.xyz/coins/QQQX_spot.svg",
+    "src": "/token-logos/817c9a05521c76fa.svg"
+  },
   "RENDER/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/RENDER.svg",
     "src": "/token-logos/a8cfba9df6b94f0b.svg"
@@ -469,7 +533,7 @@
   },
   "REZ/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/REZ.svg",
-    "src": "/token-logos/c66460b6de1635ad.svg"
+    "src": "/token-logos/c3d2cd4b55056c3f.svg"
   },
   "RSR/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/RSR.svg",
@@ -490,6 +554,10 @@
   "SAND/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/SAND.svg",
     "src": "/token-logos/b8ad141f56dc43f8.svg"
+  },
+  "SEDA/USDC": {
+    "source": "https://app.hyperliquid.xyz/coins/SEDA_spot.svg",
+    "src": "/token-logos/027b9a840d18829e.svg"
   },
   "SEI/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/SEI.svg",
@@ -518,6 +586,10 @@
   "SPX/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/SPX.svg",
     "src": "/token-logos/544e93df7ecb641e.svg"
+  },
+  "SPYX/USDC": {
+    "source": "https://app.hyperliquid.xyz/coins/SPYX_spot.svg",
+    "src": "/token-logos/c85c6e27d6fce55a.svg"
   },
   "STABLE/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/STABLE.svg",
@@ -555,6 +627,10 @@
     "source": "https://app.hyperliquid.xyz/coins/TAO.svg",
     "src": "/token-logos/f2b67eef1ef2247e.svg"
   },
+  "TBC/USDC": {
+    "source": "https://app.hyperliquid.xyz/coins/TBC_spot.svg",
+    "src": "/token-logos/f59e203a0391cb11.svg"
+  },
   "TIA/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/TIA.svg",
     "src": "/token-logos/795389b642657c33.svg"
@@ -566,6 +642,10 @@
   "TRB/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/TRB.svg",
     "src": "/token-logos/e37f3e6e6421d33d.svg"
+  },
+  "TREAD/USDC": {
+    "source": "https://app.hyperliquid.xyz/coins/TREAD_spot.svg",
+    "src": "/token-logos/ee390ad1ea7d9aec.svg"
   },
   "TRUMP/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/TRUMP.svg",
@@ -579,6 +659,18 @@
     "source": "https://app.hyperliquid.xyz/coins/TURBO.svg",
     "src": "/token-logos/5e0224832076c358.svg"
   },
+  "UBTC/USDC": {
+    "source": "https://app.hyperliquid.xyz/coins/BTC.svg",
+    "src": "/token-logos/45ea9984b7923557.svg"
+  },
+  "UENA/USDC": {
+    "source": "https://app.hyperliquid.xyz/coins/ENA.svg",
+    "src": "/token-logos/58ca7c8426a69aa3.svg"
+  },
+  "UETH/USDC": {
+    "source": "https://app.hyperliquid.xyz/coins/ETH.svg",
+    "src": "/token-logos/1186309d94304915.svg"
+  },
   "UMA/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/UMA.svg",
     "src": "/token-logos/d4dc3efcabb2639b.svg"
@@ -587,21 +679,53 @@
     "source": "https://app.hyperliquid.xyz/coins/UNI.svg",
     "src": "/token-logos/ce9e28fc062a7224.svg"
   },
+  "UPUMP/USDC": {
+    "source": "https://app.hyperliquid.xyz/coins/PUMP.svg",
+    "src": "/token-logos/72eb837382c0d078.svg"
+  },
+  "USELESS/USDT": {
+    "source": "https://app.hyperliquid.xyz/coins/USELESS.svg",
+    "src": "/token-logos/1a5aeab1f852b7aa.svg"
+  },
+  "USOL/USDC": {
+    "source": "https://app.hyperliquid.xyz/coins/SOL.svg",
+    "src": "/token-logos/1e33a43cac40be4d.svg"
+  },
+  "USUAL/USDT": {
+    "source": "https://app.hyperliquid.xyz/coins/USUAL.svg",
+    "src": "/token-logos/da06ea8f7b63bd9a.png"
+  },
+  "UXPL/USDC": {
+    "source": "https://app.hyperliquid.xyz/coins/XPL.svg",
+    "src": "/token-logos/7b5ec3788b12796c.svg"
+  },
+  "UZEC/USDC": {
+    "source": "https://app.hyperliquid.xyz/coins/ZEC.svg",
+    "src": "/token-logos/cff0cbd805947314.svg"
+  },
   "VIRTUAL/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/VIRTUAL.svg",
     "src": "/token-logos/0e65ebada9fbb2dd.svg"
   },
   "VVV/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/VVV.svg",
-    "src": "/token-logos/39cb3e5b86404f3b.svg"
+    "src": "/token-logos/47302d1bede1e85f.svg"
   },
   "W/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/W.svg",
     "src": "/token-logos/76a12fa228ff8dfb.svg"
   },
+  "WBRL/USDC": {
+    "source": "https://app.hyperliquid.xyz/coins/WBRL_spot.svg",
+    "src": "/token-logos/66680ba395ca9aeb.svg"
+  },
   "WCT/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/WCT.svg",
     "src": "/token-logos/e68666a2c2ed8f57.svg"
+  },
+  "WIF/USDT": {
+    "source": "https://app.hyperliquid.xyz/coins/WIF.svg",
+    "src": "/token-logos/5b095ecc48c3d7d5.svg"
   },
   "WLD/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/WLD.svg",
@@ -614,6 +738,10 @@
   "XAI/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/XAI.svg",
     "src": "/token-logos/246f4dfbb1502d47.svg"
+  },
+  "XAUT0/USDC": {
+    "source": "https://app.hyperliquid.xyz/coins/XAUT_spot.svg",
+    "src": "/token-logos/75251513282b618d.svg"
   },
   "XLM/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/XLM.svg",
@@ -630,6 +758,10 @@
   "XRP/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/XRP.svg",
     "src": "/token-logos/7070b94594f959e6.svg"
+  },
+  "XTEN/USDT": {
+    "source": "https://app.hyperliquid.xyz/coins/XTEN.svg",
+    "src": "/token-logos/ef01e4ce869e9feb.svg"
   },
   "YGG/USDT": {
     "source": "https://app.hyperliquid.xyz/coins/YGG.svg",
