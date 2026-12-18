@@ -21,6 +21,7 @@ const SQUARE = new Set([
   '62e645b902fc7edc', // SUPER
   'f2b67eef1ef2247e', // TAO
   '795389b642657c33', // TIA
+  'ee390ad1ea7d9aec', // TREAD
   '98610772c13a2a3d', // ZRO
 ]);
 // Artwork that vanishes on one theme's canvas, measured from the same SVGs (luminance of the
@@ -37,8 +38,8 @@ const LIGHT_ART = new Set([
   '4114ff162070e7f0', '9f52e8862e100903', '4ef1f539cdd3472f', 'b98fec0860869712', 'c66460b6de1635ad', '66f26beb272db287',
   '24ef02b06b59ffbf', 'bdfd701af097640d', 'eca991175c53b0cd', '0531f02d8f9fecbf', '7b5ec3788b12796c',
 ]); // ACE APEX HYPE IO REZ RUNE S SAGA SOPH STABLE XPL
-const DARK_DISC = new Set(['1db8c284aaa50a2f']); // FARTCOIN
-const logoId = src => src.slice(src.lastIndexOf('/') + 1).replace(/\.svg$/, '');
+const DARK_DISC = new Set(['1db8c284aaa50a2f', '120c345acff00008']); // FARTCOIN GOAT
+const logoId = src => src.slice(src.lastIndexOf('/') + 1).replace(/\.(svg|png)$/, ''); // PNGs: artwork too large as SVG
 const backing = id => (DARK_ART.has(id) ? ' token-logo-dk' : LIGHT_ART.has(id) ? ' token-logo-lt' : DARK_DISC.has(id) ? ' token-logo-dkdisc' : '');
 
 // fallback: what a coin with no artwork gets. 'monogram' (default) draws its first two letters;

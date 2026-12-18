@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400">
+  <rect width="400" height="400" fill="#101010"/>
+  <g fill="#ffffff">
+    <rect x="118" y="108" width="36" height="36"/>
+    <rect x="154" y="144" width="36" height="37"/>
+    <rect x="118" y="181" width="36" height="37"/>
+    <rect x="154" y="218" width="36" height="37"/>
+    <rect x="118" y="255" width="36" height="37"/>
+    <path fill-rule="evenodd" d="M190 108H243C273 108 297 132 297 161C297 177 290 191 280 200C290 209 297 223 297 238C297 268 272 292 243 292H190Z M190 144H237A18.5 18.5 0 0 1 237 181H190Z M190 218H237A18.5 18.5 0 0 1 237 255H190Z"/>
+  </g>
+</svg>
