@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {notificationDigest} from './notificationDigest.js';
+import {notificationDigest, splitTabs} from './notificationDigest.js';
 test('groups repeated market updates while prioritizing position risk and critical anomalies',()=>{
  const result=notificationDigest({warnings:[{symbol:'BTC/USDT',type:'risk',severity:'high'}],setups:[{symbol:'ETH/USDT',type:'trend'},{symbol:'ETH/USDT',type:'flow'}],anomalies:[{symbol:'SOL/USDT',dedup_key:'sol',severity:'critical'}]});
  assert.deepEqual(result.map(x=>x.symbol),['BTC/USDT','SOL/USDT','ETH/USDT']);
@@ -26,4 +26,36 @@ test('convergence alerts appear under Traders with their detail', () => {
   assert.equal(g.category, 'Traders');
   assert.equal(g.title, 'Traders converging');
   assert.match(g.summary, /2 profitable traders opened long/);
+});
+
+test('unusual moves: headline as summary, snapshot in the entry, titled by kind', () => {
+  const [g] = notificationDigest({unusual:[{symbol:'INIT/USDT', anomaly_type:'PRICE_SHOCK', current_value:0.47, severity:'critical',
+    context:'+47% in the last hour', detail:'$0.231 · 1h +47% · funding -1,839%/yr · OI $4.1M (+62% 1h)', timestamp:5, dedup_key:'unusual:INIT:shock:5'}]});
+  assert.equal(g.category, 'Market change'); assert.equal(g.title, 'Price spike');
+  assert.equal(g.entries[0].summary, '+47% in the last hour');
+  assert.match(g.entries[0].text, /funding -1,839%\/yr/);
+  assert.equal(g.priority, 5);                       // critical: in "Needs attention"
+  const [d] = notificationDigest({unusual:[{symbol:'X/USDT', anomaly_type:'PRICE_SHOCK', current_value:-0.3, context:'-30% in the last hour', dedup_key:'u2'}]});
+  assert.equal(d.title, 'Price drop');
+  const [s] = notificationDigest({unusual:[{symbol:'Y/USDT', anomaly_type:'PRICE_SWING', current_value:0.4, context:'Swung 40% within the hour, now +3%', dedup_key:'u3'}]});
+  assert.equal(s.title, 'Price swing');
+});
+
+test('tabs: positions and market changes under Unusual, the rest under Setups', () => {
+  const groups = notificationDigest({
+    warnings:[{symbol:'BTC/USDT', type:'risk', severity:'high'}],
+    anomalies:[{symbol:'SOL/USDT', dedup_key:'sol', anomaly_type:'VOLUME_SPIKE', severity:'high'}],
+    unusual:[{symbol:'INIT/USDT', anomaly_type:'EXTREME_FUNDING', context:'Funding -1,839% a year', dedup_key:'u'}],
+    opportunities:[{symbol:'LINK/USDT', type:'exhaustion_floor', title:'LINK: Exhaustion floor confirmed'}],
+    setups:[{symbol:'ETH/USDT', type:'trend'}],
+  });
+  const {unusual, setups} = splitTabs(groups);
+  assert.deepEqual(unusual.map(g => g.symbol).sort(), ['BTC/USDT', 'INIT/USDT', 'SOL/USDT']);
+  assert.deepEqual(setups.map(g => g.symbol).sort(), ['ETH/USDT', 'LINK/USDT']);
+});
+
+test('an unusual move also pushed as a live anomaly shows once', () => {
+  const a = {symbol:'INIT/USDT', anomaly_type:'PRICE_SHOCK', current_value:0.3, context:'+30% in the last hour', dedup_key:'unusual:INIT:shock:9'};
+  const groups = notificationDigest({anomalies:[a], unusual:[a]});
+  assert.equal(groups.length, 1); assert.equal(groups[0].entries.length, 1);
 });

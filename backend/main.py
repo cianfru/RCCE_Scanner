@@ -333,6 +333,12 @@ async def lifespan(app: FastAPI):
 
     # Start WebSocket heartbeat (keeps Railway proxy from dropping idle connections)
     asyncio.create_task(run_setup_watch())
+    # Unusual moves (unusual.py): one metaAndAssetCtxs read a minute, idle or not, for the bell and Telegram
+    try:
+        import unusual
+        asyncio.create_task(unusual.run())
+    except Exception as e:
+        logger.warning("Unusual moves monitor init failed (non-fatal): %s", e)
     # The Radar's forward record: one 1D reading per coin per daily close (docs/reviews/radar-forward-test.md)
     try:
         import radar_log
@@ -3404,6 +3410,15 @@ async def notifications_convergence(hours: int = Query(48, ge=1, le=168)):
                       "detail": detail, "severity": "medium", "timestamp": c["ts"], "side": c["side"], "n": c["n"],
                       "dedup_key": f"conv:{c['coin']}:{c['side']}:{int(c['first_ts'])}:{c['n']}"})
     return {"items": items}
+
+
+@app.get("/api/notifications/unusual")
+async def unusual_moves(hours: float = Query(24, ge=1, le=24)):
+    """Price shocks, wide swings, extreme funding and open-interest jumps over the last hours (unusual.py),
+    newest first."""
+    import unusual
+    items = unusual.recent(hours)
+    return {"items": items, "count": len(items)}
 
 
 @app.get("/api/notifications/anomalies")
