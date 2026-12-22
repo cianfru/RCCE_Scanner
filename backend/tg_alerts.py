@@ -62,6 +62,7 @@ CATEGORIES: List[Tuple[str, str, bool]] = [
     ("watched", "Watched coins", True),
     ("followed", "Followed traders", True),
     ("anomalies", "Anomalies on my coins", True),
+    ("unusual", "Unusual moves: price, funding, open interest", True),
     ("signals", "4H signal changes, all coins", False),
     ("whales", "Whale follows", False),
     ("bridge", "Bridge flow", False),
@@ -358,9 +359,10 @@ def _prune(st: dict, now: float) -> None:
 
 
 def gate(st: dict, cat: str, key: str, text: str, line: Optional[str], now: float,
-         urgent: bool = False, window: float = DEDUPE_S) -> str:
+         urgent: bool = False, window: float = DEDUPE_S, capless: bool = False) -> str:
     """The delivery rules on one record (the owner's, or an account's in user_alerts):
-    "off", "dup", "held" (recorded for the brief) or "send". Marks the key as sent."""
+    "off", "dup", "held" (recorded for the brief) or "send". Marks the key as sent.
+    ``capless``: quiet hours and a pause still hold it, the daily cap does not (unusual moves)."""
     s = st["settings"]
     if not bool(s["on"].get(cat, False)):
         return "off"
@@ -372,7 +374,8 @@ def gate(st: dict, cat: str, key: str, text: str, line: Optional[str], now: floa
     per = period_start(now)
     if st.get("period") != per:
         st["period"], st["count"] = per, 0
-    hold = paused_at(s, now) or (not urgent and (in_quiet(now, s.get("quiet")) or st["count"] >= int(s.get("cap") or 0)))
+    capped = not capless and st["count"] >= int(s.get("cap") or 0)
+    hold = paused_at(s, now) or (not urgent and (in_quiet(now, s.get("quiet")) or capped))
     if hold:
         st["held"].append({"ts": now, "cat": cat, "line": line or text.split("\n")[0]})
         st["held"] = st["held"][-HELD_MAX:]
@@ -382,7 +385,7 @@ def gate(st: dict, cat: str, key: str, text: str, line: Optional[str], now: floa
 
 async def submit(cat: str, key: str, text: str, line: Optional[str] = None, *,
                  chats: Optional[Iterable[int]] = None, urgent: bool = False,
-                 window: float = DEDUPE_S, now: Optional[float] = None) -> str:
+                 window: float = DEDUPE_S, now: Optional[float] = None, capless: bool = False) -> str:
     """Send ``text`` (HTML) now, hold it for the brief, or drop it.
 
     ``line`` is the one-line form listed in the brief when held (defaults to the first line).
@@ -390,7 +393,7 @@ async def submit(cat: str, key: str, text: str, line: Optional[str] = None, *,
     pause or cap reached), "sent" or "nobody" (no chat or no bot)."""
     st = _load()
     now = now or time.time()
-    verdict = gate(st, cat, key, text, line, now, urgent, window)
+    verdict = gate(st, cat, key, text, line, now, urgent, window, capless)
     if verdict in ("off", "dup"):
         return verdict
     if verdict == "held":
@@ -398,7 +401,7 @@ async def submit(cat: str, key: str, text: str, line: Optional[str] = None, *,
         return "held"
     targets = list(chats) if chats is not None else default_chats()
     n = await _deliver(targets, text) if targets else 0
-    if n:
+    if n and not capless:
         st["count"] += 1
     save()
     return "sent" if n else "nobody"

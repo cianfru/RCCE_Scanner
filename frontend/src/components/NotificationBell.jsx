@@ -1,4 +1,5 @@
-import { notificationDigest } from "../utils/notificationDigest.js";
+import { notificationDigest, splitTabs } from "../utils/notificationDigest.js";
+import Tabs from "./Tabs.jsx";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { T, getBaseSymbol } from "../theme";
@@ -11,7 +12,10 @@ import { pollWhileVisible } from "../utils/visiblePoll.js";
 const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
 const DISMISSED_KEY = "rcce-bell-dismissed";
-const DISMISS_TTL_MS = 4 * 60 * 60 * 1000; // 4 hours
+const DISMISS_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours: unusual moves stay listed that long
+const TAB_KEY = "rcce-bell-tab";
+const TABS = [{ key: "unusual", label: "Unusual" }, { key: "setups", label: "Setups" }];
+const readTab = () => { try { return localStorage.getItem(TAB_KEY) === "setups" ? "setups" : "unusual"; } catch { return "unusual"; } };
 
 function getDismissed() {
   try {
@@ -57,6 +61,9 @@ export default function NotificationBell() {
   const [marketSetups, setMarketSetups] = useState([]);
   const [insights, setInsights] = useState([]);
   const [convergence, setConvergence] = useState([]);
+  const [unusual, setUnusual] = useState([]);
+  const [tab, setTabState] = useState(readTab);
+  const setTab = k => { setTabState(k); try { localStorage.setItem(TAB_KEY, k); } catch { /* private mode */ } };
   const [open, setOpen] = useState(false);
   const [dismissed, setDismissedState] = useState(getDismissed);
   const panelRef = useRef(null);
@@ -74,16 +81,8 @@ export default function NotificationBell() {
     saveDismissed(next);
   };
 
-  const clearAll = () => {
-    const allKeys = [
-      ...anomalies.map(a => `anom:${a.dedup_key}`),
-      ...warnings.map(w => `warn:${w.type}:${w.symbol}`),
-      ...exhaustionOpps.map(o => `opp:${o.type}:${o.symbol}`),
-      ...marketSetups.map(s => `setup:${s.type}:${s.symbol}`),
-      ...insights.map(i => i.key),
-    ];
-    dismissMany(allKeys);
-  };
+  // Dismiss all: the open tab only.
+  const clearAll = groups => dismissMany(groups.flatMap(g => g.keys));
 
 
   const setupFilter = "HIGH";
@@ -192,6 +191,15 @@ export default function NotificationBell() {
     } catch (_) {}
   }, [walletAddress, setupFilter, sw.supported]);
 
+  // Unusual moves of the last 24 hours (price shocks, swings, extreme funding, open-interest jumps),
+  // checked once a minute on the server; polled directly while the tab is visible.
+  useEffect(() => {
+    const load = () => fetch(`${API_BASE}/api/notifications/unusual`)
+      .then(r => (r.ok ? r.json() : null)).then(d => d && setUnusual(d.items || [])).catch(() => {});
+    load();
+    return pollWhileVisible(load, 60_000);
+  }, []);
+
   // Profitable traders converging on a coin: found once per wallet sweep (~30 min), polled directly
   useEffect(() => {
     const load = () => fetch(`${API_BASE}/api/notifications/convergence`)
@@ -224,7 +232,10 @@ export default function NotificationBell() {
   }, [open]);
 
   // --- Filtered lists ---
-  const digest = notificationDigest({warnings, anomalies, setups:marketSetups, opportunities:exhaustionOpps, insights, convergence}, new Set(dismissed.map(x=>x.key)));
+  const all = notificationDigest({warnings, anomalies, setups:marketSetups, opportunities:exhaustionOpps, insights, convergence, unusual}, new Set(dismissed.map(x=>x.key)));
+  const tabs = splitTabs(all);
+  const digest = tabs[tab];
+  const count = tabs.unusual.length;             // the bell counts unusual moves and position risks only
   const shown = showAll ? digest : digest.slice(0, 8);
   const important = shown.filter(g => g.priority < 10);        // position risks and critical market changes
   const more = shown.filter(g => g.priority >= 10);
@@ -259,18 +270,20 @@ export default function NotificationBell() {
     </li>;
   };
   return <div ref={panelRef} className="notification-digest">
-    <button className="notification-trigger" aria-label={`Notifications, ${digest.length} updates`} aria-expanded={open} onClick={()=>setOpen(!open)}>
+    <button className="notification-trigger" aria-label={`Notifications, ${count} unusual`} aria-expanded={open} onClick={()=>setOpen(!open)}>
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M10 21h4"/></svg>
-      {digest.length > 0 && <span>{digest.length}</span>}
+      {count > 0 && <span>{count}</span>}
     </button>
     {open && <section className="notification-panel" aria-label="Notifications" onKeyDown={e=>{if(e.key==='Escape')setOpen(false)}}>
       <header className="notif-head">
         <h2>Notifications</h2>
-        {digest.length > 0 && <button type="button" onClick={clearAll}>Dismiss all</button>}
+        {digest.length > 0 && <button type="button" onClick={() => clearAll(digest)}>Dismiss all</button>}
       </header>
+      <div className="notif-tabs"><Tabs small label="Notifications" value={tab} onChange={k => { setTab(k); setShowAll(false); }}
+        items={TABS.map(t => ({ ...t, label: tabs[t.key].length ? `${t.label} ${tabs[t.key].length}` : t.label }))} /></div>
       {important.length > 0 && <><h3 className="notif-section">Needs attention</h3><ul className="notif-list">{important.map(row)}</ul></>}
       {more.length > 0 && <><h3 className="notif-section">{important.length ? "More updates" : "Updates"}</h3><ul className="notif-list">{more.map(row)}</ul></>}
-      {!digest.length && <p className="notif-empty">Nothing needs your attention right now.</p>}
+      {!digest.length && <p className="notif-empty">{tab === "unusual" ? "Nothing unusual in the last 24 hours." : "No setups right now."}</p>}
       {digest.length > 8 && <button type="button" className="notif-more" onClick={()=>setShowAll(!showAll)}>{showAll ? "Show fewer" : `Show all ${digest.length}`}</button>}
     </section>}
   </div>;

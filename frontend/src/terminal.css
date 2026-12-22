@@ -365,6 +365,7 @@
 .notif-head button,.notif-more{border:0;background:transparent;color:var(--t-text3);font:500 12px var(--font-geist-sans),sans-serif;cursor:pointer;padding:4px 0;}
 .notif-head button:hover,.notif-more:hover{color:var(--t-text1);}
 .notif-section{margin:0;padding:14px 16px 4px;font-size:13px;font-weight:600;color:var(--t-text2);}
+.notif-tabs{padding:8px 16px 0;border-bottom:1px solid var(--t-border);}
 .notif-list{list-style:none;margin:0;padding:0 0 6px;}
 .notif-row{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 28px;padding:0 8px 0 0;}
 .notif-row + .notif-row{border-top:1px solid var(--t-overlay06,rgba(255,255,255,.06));}
