@@ -403,6 +403,8 @@ async def submit(cat: str, key: str, text: str, line: Optional[str] = None, *,
     n = await _deliver(targets, text) if targets else 0
     if n and not capless:
         st["count"] += 1
+    if not n:
+        st["sent"].pop(f"{cat}:{key}", None)       # nothing went out (no bot yet, no chat, a send error): may retry
     save()
     return "sent" if n else "nobody"
 

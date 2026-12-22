@@ -86,6 +86,7 @@ def reset() -> None:
     _hist.clear()
     _last.clear()
     _events.clear()
+    _pending.clear()
 
 
 # ------------------------------------------------------------------ reading
@@ -279,19 +280,36 @@ def _symbols() -> Dict[str, str]:
         return {}
 
 
-async def _notify(events: List[dict]) -> None:
-    """Telegram, category "unusual": quiet hours apply, the daily cap does not."""
+RETRY_S = 30 * 60
+_pending: List[dict] = []    # events whose Telegram send failed, retried each minute for RETRY_S
+
+
+async def _notify(events: List[dict], now: Optional[float] = None) -> None:
+    """Telegram, category "unusual": quiet hours apply, the daily cap does not. Each event keeps the
+    outcome ("sent", "held" for quiet hours or a pause, "off", "dup", "nobody" when nothing went out);
+    a send that failed is tried again each minute for half an hour."""
     try:
         import tg_alerts as ta
     except Exception:
         return
+    now = now or time.time()
     for e in events:
         text = f"{ta.coin_b(e['coin'])} · {ta.esc(e['context'])}\n{ta.esc(e['detail'])}"
         try:
-            await ta.submit("unusual", f"{e['coin']}:{e['kind']}:{e['severity']}", text,
-                            window=cooldown(config(), e["kind"]), capless=True)
+            verdict = await ta.submit("unusual", f"{e['coin']}:{e['kind']}:{e['severity']}", text,
+                                      window=cooldown(config(), e["kind"]), capless=True)
         except Exception as exc:
-            logger.debug("unusual: telegram failed: %s", exc)
+            logger.warning("unusual: telegram failed: %s", exc)
+            verdict = "nobody"
+        e["telegram"] = verdict
+        if verdict == "nobody" and now - e["timestamp"] < RETRY_S:
+            if e not in _pending:
+                _pending.append(e)
+        elif e in _pending:
+            _pending.remove(e)
+    _pending[:] = [e for e in _pending if now - e["timestamp"] < RETRY_S]
+    if events:
+        logger.info("unusual: telegram %s", ", ".join(f"{e['coin']} {e['kind']} {e.get('telegram')}" for e in events))
 
 
 async def run(interval: float = INTERVAL_S) -> None:
@@ -311,10 +329,12 @@ async def run(interval: float = INTERVAL_S) -> None:
                     rows = parse(await resp.json())
                 if rows:
                     new = tick(rows, time.time(), _symbols())
+                    retry = [e for e in _pending if e not in new]
                     if new:
                         logger.info("unusual: %s", ", ".join(f"{e['coin']} {e['kind']} {e['severity']}" for e in new))
+                    if new or retry:
+                        await _notify(new + retry)
                         save()
-                        await _notify(new)
             except Exception as exc:
                 logger.debug("unusual: read failed: %s", exc)
             await asyncio.sleep(max(5.0, interval - (time.time() - started)))

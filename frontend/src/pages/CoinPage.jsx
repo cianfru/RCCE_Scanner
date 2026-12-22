@@ -6,7 +6,7 @@ import Tabs from "../components/Tabs.jsx";
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from "react";
 import useFullRow from "../hooks/useFullRow.js";
 import { apiFetch } from "../edge.js";
-import { Star } from "lucide-react";
+import { Star, ChevronLeft } from "lucide-react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { col, T, REGIME_META, SIGNAL_META, heatColor, phaseColor, exhaustMeta, fmt, zBar, getBaseSymbol, getTVSymbol } from "../theme.js";
 import useViewport from "../hooks/useViewport.js";
@@ -299,12 +299,8 @@ export default function CoinPage({ scanData4h, scanData1d, urlSymbol }) {
       <div ref={headRef} className="coin-head" style={{
         display: "flex", alignItems: "center", gap: "6px 12px", marginBottom: availabilityError ? 8 : 20, flexWrap: "wrap",
       }}>
-        <button
-          onClick={goBack}
-          className="apple-btn"
-          style={{ padding: "7px 16px", fontSize: T.textSm, fontFamily: T.font, fontWeight: 600, borderRadius: 8, flexShrink: 0 }}
-        >
-          {"\u2190"} {backLabel}
+        <button type="button" onClick={goBack} className="coin-back" aria-label={`Back to ${backLabel}`} title={`Back to ${backLabel}`}>
+          <ChevronLeft size={isMobile ? 24 : 26} strokeWidth={2} aria-hidden="true" />
         </button>
         <button type="button" className="fav-star coin-star" aria-pressed={starred}
           aria-label={`${starred ? "Remove" : "Add"} ${coin} ${starred ? "from" : "to"} favorites`}
