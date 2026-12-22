@@ -2438,3 +2438,8 @@ a.rl-tip-go:focus-visible{outline:2px solid var(--t-accent);outline-offset:2px;}
 .ms-band b{font-weight:600;}
 .ms-band > :last-child{vertical-align:middle;}
 @media (max-width:640px){.ms-band b{display:block;}.ms-band-sep{display:none;}}
+
+/* Coin page: back to the scanner or the Radar, an arrow only */
+.coin-back{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;margin-left:-8px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--t-text2);cursor:pointer;flex-shrink:0;}
+.coin-back:hover{color:var(--t-text1);background:var(--t-overlay04);}
+.coin-back:focus-visible{outline:2px solid var(--t-accent);outline-offset:2px;}

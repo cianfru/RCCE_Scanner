@@ -126,3 +126,28 @@ def test_gate_capless_skips_the_cap_but_not_quiet_hours():
 
 def test_unusual_category_on_by_default():
     assert ta.defaults()["on"]["unusual"] is True
+
+
+def test_a_failed_send_is_kept_for_retry_and_not_marked_sent(monkeypatch):
+    import asyncio
+    st = ta._blank()
+    st["settings"]["quiet"] = None
+    monkeypatch.setattr(ta, "_load", lambda: st)
+    monkeypatch.setattr(ta, "save", lambda: None)
+    monkeypatch.setattr(ta, "default_chats", lambda: [1])
+    sent = []
+
+    async def deliver(chats, text):
+        return len(sent) and 1                       # the first try fails (no bot yet), then it works
+    async def deliver_ok(chats, text):
+        sent.append(text)
+        return 1
+    ev = feed([1.0] * 3, funding=-0.0015)
+    monkeypatch.setattr(ta, "_deliver", deliver)
+    asyncio.run(u._notify(ev, now=T0 + 120))
+    assert ev[0]["telegram"] == "nobody" and u._pending == ev
+    assert not any(k.startswith("unusual:") for k in st["sent"])     # not marked: it can go out later
+    monkeypatch.setattr(ta, "_deliver", deliver_ok)
+    asyncio.run(u._notify(list(u._pending), now=T0 + 180))
+    assert ev[0]["telegram"] == "sent" and u._pending == [] and len(sent) == 1
+    assert sent[0].startswith("<b>INIT</b> · Funding -1,314% a year")
