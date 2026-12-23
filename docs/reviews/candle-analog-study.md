@@ -74,3 +74,12 @@ The declaration set no minimum number of tuning cases. On daily candles, stretch
 
 - The daily range setting reads "92% of matches rose" today. On the unseen years, when 80% or more of its matches had risen, Bitcoin rose in 7 of 17 cases (41%), against 50% over all its moments. The reading carries no information.
 - The 4-hour setting (10 candles, 50 matches) reads 23 higher and 27 lower after three days.
+
+## The next candle only (asked by the owner after the results; not declared)
+
+The one-candle hold was in the grid but was not picked. All its settings, unseen years:
+
+- **4-hour (8,711 candles):** right way 50.0-51.5%; none of the 12 settings covers the 0.1% cost. The best earned +0.03% a trade before costs.
+- **Daily (up to 1,451 candles):** right way 48.8-51.2%. One of the 9 settings with enough cases made money (+0.04% net, p 0.31), and it lost on the tuning years.
+- **Range:** the best 4-hour setting (10 candles, 100 matches) gains 1.7% over the plain range (p 0.0003) and holds 76.5%: both short of the declared bar. No daily setting beats the plain range.
+- **When 65% or more of 50 matches agree (4-hour, 10 candles):** 818 cases, right 58.2%, +0.08% before costs, -0.02% after. Above half in every year from 2018 to 2026. In 76% of these cases the matches point against the last candle, and simply betting against the last candle in the same cases is right 58.1% for the same +0.08%: it is short-term reversal, not something the shape adds.
