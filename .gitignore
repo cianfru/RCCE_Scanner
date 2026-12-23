@@ -27,3 +27,4 @@ backend/data/value_area_cache/
 backend/data/whale_coins_cache/
 backend/data/negative_funding_cache/
 backend/hyperliquid_universe.json
+backend/data/shock_reversal_cache/

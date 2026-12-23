@@ -339,6 +339,12 @@ async def lifespan(app: FastAPI):
         asyncio.create_task(unusual.run())
     except Exception as e:
         logger.warning("Unusual moves monitor init failed (non-fatal): %s", e)
+    # The spike log (spike_log.py): 20% hours and what a trade against each returned; nothing is traded
+    try:
+        import spike_log
+        asyncio.create_task(spike_log.run())
+    except Exception as e:
+        logger.warning("Spike log init failed (non-fatal): %s", e)
     # The Radar's forward record: one 1D reading per coin per daily close (docs/reviews/radar-forward-test.md)
     try:
         import radar_log
@@ -3419,6 +3425,17 @@ async def unusual_moves(hours: float = Query(24, ge=1, le=24)):
     import unusual
     items = unusual.recent(hours)
     return {"items": items, "count": len(items)}
+
+
+@app.get("/api/spike-log")
+def spike_log_status():
+    """The spike shorts' forward test: tally so far, the verdict once 40 have settled, and the latest spikes."""
+    import spike_log
+    c = spike_log.connect()
+    try:
+        return spike_log.status(c)
+    finally:
+        c.close()
 
 
 @app.get("/api/notifications/anomalies")
