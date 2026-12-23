@@ -41,3 +41,36 @@ Met: "similar past stretches said something about direction (or range)". Otherwi
 ## Limits
 
 One coin and one venue. Bitcoin rose over much of the unseen period. Other distances, features (volume, funding) or learned models are not tested here.
+
+# Results (23 December 2026)
+
+**Neither bar met on either timeframe: context, not a signal.**
+
+Unseen years, 1 January 2023 on:
+
+| | 4-hour | Daily |
+|---|---|---|
+| **Direction:** setting picked | 10 candles, 50 matches, held 18 | 20 candles, 50 matches, held 3 |
+| Trades | 483 | 483 |
+| Right way | 52.0% | 47.0% |
+| Mean net per trade | +0.17% (p 0.18) | -0.56% (p 0.99) |
+| Always long, same costs | +0.19% | +0.19% |
+| Random matches that did as well | 13% | 100% |
+| **Range:** setting picked | 10 candles, 100 matches, 18 ahead | 60 candles, 25 matches, 7 ahead |
+| Gain over the plain range | +1.9% (p 0.017; bar 2%, 0.0025) | -15.5% |
+| Outcomes held (bar 77-83%) | 75.4% (plain 80.5%) | 80.9% (plain 80.4%) |
+| **Settings profitable,** tuning / unseen | 6 / 4 of 36 | 3 / 4 of 36 |
+| **Settings with a better range,** tuning / unseen | 5 / 9 of 36 | 1 / 0 of 36 |
+
+When 65% or more of the matches agreed: 4-hour 30 cases, 57% right; daily 112 cases, 47% right.
+
+A separate script sharing no code with the study gave the same trade counts, hit rates, mean returns, coverage and range gains (to rounding; daily gains differ by under 0.1 point because the plain range is refreshed at every moment there).
+
+## A weakness in the declared rules
+
+The declaration set no minimum number of tuning cases. On daily candles, stretches at least L apart run short of matches early on, so 18 of the 36 settings had fewer than 30 tuning cases, and the daily range setting was picked from only 3. It does not change the verdict: no daily setting had a better range than the plain one on the unseen years.
+
+## Looked at after the results (not declared)
+
+- The daily range setting reads "92% of matches rose" today. On the unseen years, when 80% or more of its matches had risen, Bitcoin rose in 7 of 17 cases (41%), against 50% over all its moments. The reading carries no information.
+- The 4-hour setting (10 candles, 50 matches) reads 23 higher and 27 lower after three days.
