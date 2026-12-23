@@ -1,5 +1,6 @@
 import { notificationDigest, splitTabs } from "../utils/notificationDigest.js";
 import Tabs from "./Tabs.jsx";
+import HelpTip from "./HelpTip.jsx";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { T, getBaseSymbol } from "../theme";
@@ -200,6 +201,13 @@ export default function NotificationBell() {
     return pollWhileVisible(load, 60_000);
   }, []);
 
+  // The spike shorts' forward test (backend spike_log.py), read when the bell opens.
+  const [spikes, setSpikes] = useState(null);
+  useEffect(() => {
+    if (!open) return;
+    fetch(`${API_BASE}/api/spike-log`).then(r => (r.ok ? r.json() : null)).then(d => d?.shorts && setSpikes(d)).catch(() => {});
+  }, [open]);
+
   // Profitable traders converging on a coin: found once per wallet sweep (~30 min), polled directly
   useEffect(() => {
     const load = () => fetch(`${API_BASE}/api/notifications/convergence`)
@@ -285,6 +293,13 @@ export default function NotificationBell() {
       {more.length > 0 && <><h3 className="notif-section">{important.length ? "More updates" : "Updates"}</h3><ul className="notif-list">{more.map(row)}</ul></>}
       {!digest.length && <p className="notif-empty">{tab === "unusual" ? "Nothing unusual in the last 24 hours." : "No setups right now."}</p>}
       {digest.length > 8 && <button type="button" className="notif-more" onClick={()=>setShowAll(!showAll)}>{showAll ? "Show fewer" : `Show all ${digest.length}`}</button>}
+      {tab === "unusual" && spikes && <p className="notif-spikes">
+        <span>Spike shorts logged <b>{spikes.shorts.n}</b> of {spikes.target}{spikes.shorts.n > 0 && <> · average <b>{spikes.shorts.mean >= 0 ? "+" : "\u2212"}{Math.abs(spikes.shorts.mean * 100).toFixed(1)}%</b></>}</span>
+        <HelpTip title="Spike shorts" width={320}>
+          <p>Each time a Hyperliquid perp closes an hour 20% or more higher, Reflex records what a short from the next hour, held 24 hours, returned after costs and funding. No order is placed.</p>
+          <p>It is judged once, at {spikes.target} spikes. Until then it is context, not a signal.</p>
+        </HelpTip>
+      </p>}
     </section>}
   </div>;
 }
