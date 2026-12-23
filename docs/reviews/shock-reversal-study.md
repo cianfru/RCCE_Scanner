@@ -59,3 +59,65 @@ A family reads "fading these moves paid" **only if it meets the bar on both venu
 - **When a candle holds both the stop and a better price**, the stop is taken as hit.
 - **The venues overlap** in time and coins, so they are not independent.
 - **Funding** uses the entry notional.
+
+## Results (run 23 December 2026)
+
+**Verdict: context, not a signal, for both families.** Neither meets the bar on Binance, and Hyperliquid has too few trades to judge either.
+
+| | Short after up, Binance | Short after up, Hyperliquid | Long after down, Binance | Long after down, Hyperliquid |
+|---|---|---|---|---|
+| Trades (at least 40) | 1,300 | 30, **too few** | 768 | 8, **too few** |
+| Coins | 430 | 19 | 390 | 7 |
+| Mean net | -0.8%, **not met** | +14.6% | +4.6% | -1.9% |
+| Bootstrap p (0.005 or less) | 0.77, **not met** | not judged | 0.0056, **not met** | not judged |
+| Median net | +7.9% | +15.2% | +3.4% | -0.1% |
+| Comparison mean | -0.3% | -1.2% | -0.5% | -1.2% |
+| Mean, first and second half | +0.3%, -1.9% **not met** | not judged | +6.1%, +3.0% | not judged |
+| Winners | 64% | 83% | 59% | 50% |
+| Worst trade | -100% (89 liquidated) | -43% | -93% | -32% |
+| Price went 30%+ against it | 29% | 27% | 14% | 25% |
+
+- **Short after an up shock.** Most trades won, but the losses were large enough to erase the gains on Binance. Hyperliquid's 30 trades did much better.
+- **Long after a down shock.** Every condition held on Binance except the p, which missed narrowly. The bar is not moved.
+
+### Other holds and stops (context)
+
+Mean / median net:
+
+| | Up, Binance | Up, Hyperliquid | Down, Binance | Down, Hyperliquid |
+|---|---|---|---|---|
+| 4 hours | -0.7% / +2.7% | +3.6% / +4.7% | +2.0% / +0.9% | -0.2% / +1.4% |
+| 24 hours (primary) | -0.8% / +7.9% | +14.6% / +15.2% | +4.6% / +3.4% | -1.9% / -0.1% |
+| 72 hours | -1.9% / +11.4% | +19.5% / +22.7% | +14.0% / +11.3% | -17.5% / -14.5% |
+| 24 hours, stop 15% | +0.1% / -15.0% | +2.1% / -15.2% | +0.2% / -5.9% | +3.2% / -0.1% |
+| 24 hours, stop 30% | +0.2% / +4.5% | +5.5% / +10.1% | +3.9% / +2.9% | -1.5% / -0.1% |
+
+A 15% stop removed most of the gain wherever there was one: the median trade in three of the four columns first went 14-16% the wrong way.
+
+### Splits on Binance (context)
+
+| | Up: trades, mean, median | Down: trades, mean, median |
+|---|---|---|
+| Move 20-40% | 1,136, -0.6%, +7.7% | 705, +4.3%, +3.3% |
+| Move 40%+ | 164, -2.3%, +10.2% | 63, +8.4%, +4.1% |
+| Volume under $10M | 421, -0.2%, +8.8% | 174, +6.6%, +5.1% |
+| Volume $10-50M | 376, 0.0%, +8.4% | 241, +4.4%, +3.8% |
+| Volume above $50M | 503, -1.8%, +7.4% | 353, +3.7%, +0.9% |
+| Funding at -0.1%/h or lower | 100, -7.8%, +3.9% | 60, +7.4%, -3.1% |
+| Funding at +0.1%/h or higher | 9, too few to read | 5, too few to read |
+| Funding between | 1,191, -0.2%, +8.3% | 703, +4.4%, +3.8% |
+
+**Swings** (spiked and came back, traded against the longer wick): Binance 2,037, mean +0.8%, median +0.2%, 51% winners; Hyperliquid 46, mean +1.4%, median -1.8%, 46% winners.
+
+### Looked at after the run (not declared)
+
+- **One day carries much of the down family.** 249 of its 768 Binance trades come from 10 October 2025 (mean +6.7%). Without the four busiest days: 503 trades, mean +3.7%, median -0.7%.
+- **Venue or period?** Binance's up shocks from June 2026, Hyperliquid's window: 392 trades, mean -2.5%, 34 liquidated. Those on coins also listed on Hyperliquid (matched by ticker): 45 trades, mean +5.9%, median +13.5%. The same coins over the two years: 203 trades, mean +1.9%, median +9.1%, 9 liquidated. So the period does not explain Hyperliquid's result, and the choice of coins may explain part of it. It is a question for new data.
+
+### Independent check
+
+A second script written from this document recomputed the trade count, mean and median of both families on both venues. All match.
+
+### Deviations
+
+None from the rules. Hyperliquid had far fewer events than the unfiltered 30-day count suggested: the $1M volume rule removes most of them.
