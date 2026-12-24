@@ -22,7 +22,7 @@ Everything below is fixed before any outcome is computed. Code: `backend/researc
 | | Up: a downturn may be ending | Down: an uptrend may be ending |
 |---|---|---|
 | **1. Fast against slow** | fast 70% or more while slow is 25% or less | fast 30% or less while slow is 55% or more |
-| **2. Total open interest** (coins, not dollars, so price does not move it) | down 20% or more in 14 days | up 25% or more in 14 days |
+| **2. Total open interest** (coins, not dollars, so price does not move it) | down 20% or more in 14 days | up 15% or more in 14 days (declared at 25%; see Counts) |
 | **3. Sellers or buyers running out** | BTC within 3% of its 60-day closing low, set 7 to 60 days before, after a bounce of 5% or more; at that low 30% or more of coins were at 60-day lows, now half as many or fewer | the mirror, with highs |
 | **4. Moving together** (average correlation of the 50 most traded coins over 14 days of 4H moves, ranked in its last 365 days) | ranked 90% or more in the last 14 days, now 70% or less, and the typical coin is down over 30 days | ranked 10% or less in the last 14 days, now 30% or more, and the typical coin is up over 30 days |
 
@@ -51,3 +51,17 @@ BTC's next 30 and 60 days; the typical coin's next 60; the outcome by how many s
 - Signs around the same turn are not independent of each other, and there are few market turns.
 - One exchange. Its open interest covers Binance only, and a listing or delisting changes the basket (the index is chained, so it does not jump).
 - The app reads its own coin list from Hyperliquid, so its breadth will differ from this one by some points.
+
+# Counts (24 December 2026, no outcome read)
+
+2,635 days, 7 October 2019 to 23 December 2026. On the 2,063 days both cover, slow breadth here and the app's own record move together (correlation 0.99, median gap 4 points).
+
+| Sign | Up: events (before / from 2023) | Down: events (before / from 2023) |
+|---|---|---|
+| 1. Fast against slow | 23 (10 / 13) | 27 (11 / 16) |
+| 2. Open interest | 15 (10 / 5) | 7 (7 / 0) at 25% |
+| 3. Running out | 16 (7 / 9) | 13 (8 / 5) |
+| 4. Moving together | 14 (4 / 10) | 10 (6 / 4) |
+
+- **One threshold changed, as allowed:** open interest built up, from 25% to **15%** in 14 days: 23 events (16 / 7). Nothing else changed.
+- **Open interest before December 2021 is Bitcoin's alone.** Binance's archive starts later for the other coins (one coin on file on the days checked through September 2021, about 26 from December 2021).
