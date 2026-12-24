@@ -3420,7 +3420,7 @@ async def notifications_convergence(hours: int = Query(48, ge=1, le=168)):
 
 @app.get("/api/notifications/unusual")
 async def unusual_moves(hours: float = Query(24, ge=1, le=24)):
-    """Price shocks, wide swings, extreme funding and open-interest jumps over the last hours (unusual.py),
+    """Price shocks, wide swings and extreme funding over the last hours (unusual.py),
     newest first."""
     import unusual
     items = unusual.recent(hours)
@@ -5051,13 +5051,13 @@ async def setup_map_ladder(coin: str = Query(..., min_length=1, max_length=40),
 async def setup_map_watched():
     import setup_map
     import followed_traders as ft
-    return {"coins": [{"coin": c, **w} for c, w in setup_map.watched().items()], "telegram": ft.telegram_status()}
+    return {"coins": [{"coin": c, **w} for c, w in setup_map.watched().items()], "telegram": ft.telegram_status("watched")}
 
 
 @app.post("/api/setup-map/watch", dependencies=[Depends(_owner_only)])
 async def setup_map_watch(body: dict):
-    """Watch a coin: a Telegram alert when it gets an exit signal (tg_alerts), and a line in the daily brief
-    when that or its Uptrend changed. Body: {coin, tf}.
+    """Watch a coin. With "Watched coins" on in the bot's /alerts, a Telegram alert when it gets an exit
+    signal (tg_alerts), and a line in the daily brief when that or its Uptrend changed. Body: {coin, tf}.
     Needs the admin key once set."""
     import setup_map
     from hl_intelligence import _normalize_coin
@@ -5189,7 +5189,7 @@ async def followed_list():
         cohorts = sorted(_wallet_cohorts.get(addr, set()))
         traders.append({"address": addr, **meta, "cohorts": cohorts, "tracked": bool(cohorts), **w,
                         "events": ft.events(addr, 10)})
-    return {"traders": traders, "events": ft.events(None, 50), "telegram": ft.telegram_status()}
+    return {"traders": traders, "events": ft.events(None, 50), "telegram": ft.telegram_status("followed")}
 
 
 @app.post("/api/hyperlens/followed", dependencies=[Depends(_owner_only)])

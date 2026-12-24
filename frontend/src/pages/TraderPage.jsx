@@ -335,7 +335,7 @@ export default function TraderPage({ address }) {
           <div className="tp-actions">
             {followFailed && <span role="status" className="tp-warn">Not saved</span>}
             <button type="button" className={`te-fbtn tp-follow${isFollowing ? " on" : ""}`} aria-pressed={isFollowing} disabled={followBusy}
-              title={isFollowing ? "Stop following this trader" : "Follow: Telegram alert when this trader opens, closes, adds or cuts a position"}
+              title={isFollowing ? "Stop following this trader" : "Follow: list this trader's position changes under Following"}
               onClick={toggleFollow}>{isFollowing ? "Following" : "Follow"}</button>
           </div>
         </div>

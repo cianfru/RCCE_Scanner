@@ -3,7 +3,6 @@ const severityRank = {critical:0, high:1, medium:2, low:3, positive:2};
 const TYPE_TITLES = {
   PRICE_SHOCK: v => v < 0 ? 'Price drop' : 'Price spike',
   PRICE_SWING: 'Price swing',
-  OI_SURGE: v => v < 0 ? 'Open interest drop' : 'Open interest jump',
   CVD_EXTREME: 'Taker flow extreme',
   VOLUME_SPIKE: 'Volume spike',
   EXTREME_FUNDING: 'Funding extreme',
@@ -23,7 +22,11 @@ export function splitTabs(groups) {
   for (const g of groups) (UNUSUAL_CATEGORIES.has(g.category) ? unusual : setups).push(g);
   return {unusual, setups};
 }
+// The older anomaly detector calls funding extreme from about 30% a year and flags open-interest changes. Neither is
+// worth a notice: funding counts from about 876% a year (backend unusual.py), open interest not at all.
+const worthShowing = x => x.anomaly_type !== 'OI_SURGE' && (x.anomaly_type !== 'EXTREME_FUNDING' || String(x.dedup_key).startsWith('unusual:'));
 export function notificationDigest({warnings=[], anomalies=[], setups=[], opportunities=[], insights=[], convergence=[], unusual=[]}, dismissed=new Set()) {
+  anomalies = anomalies.filter(worthShowing); unusual = unusual.filter(x=>x.anomaly_type!=='OI_SURGE');
   const seen = new Set(anomalies.map(x=>x.dedup_key));
   const items = [
     ...warnings.map(x=>({...x,key:`warn:${x.type}:${x.symbol}`,category:'Position risk',rank:0})),

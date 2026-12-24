@@ -1,6 +1,5 @@
 """
-Unusual moves on Hyperliquid's perps: price shocks, wide swings, extreme funding and open-interest
-jumps, from one ``metaAndAssetCtxs`` read a minute (weight 20 of the ~1,200 a minute per IP). It
+Unusual moves on Hyperliquid's perps: price shocks, wide swings and extreme funding, from one ``metaAndAssetCtxs`` read a minute (weight 20 of the ~1,200 a minute per IP). It
 runs whether or not anyone has the app open, so Telegram can reach the owner while they are away,
 and the bell lists the last 24 hours.
 
@@ -12,9 +11,9 @@ What counts (Railway variables, defaults in brackets):
              is under half of that (a spike that came back); critical from UNUSUAL_SWING_1H_CRIT (50%)
     funding  the hourly rate at UNUSUAL_FUNDING_H (0.1%, about 876% a year) or beyond, either way;
              critical from UNUSUAL_FUNDING_H_CRIT (0.2%)
-    oi       open interest, counted in coins so price moves do not inflate it, up UNUSUAL_OI_UP_1H
-             (50%) or down UNUSUAL_OI_DOWN_1H (40%) over the last 60 minutes, on at least
-             UNUSUAL_OI_MIN_USD ($500K); critical from +100% / -60%
+
+Open interest raises nothing since 24 December 2026 (owner: not tradeable); its size stays in the
+detail line, as a measure of how large the market is.
 
 Over the 30 days to 22 December 2026 (1-hour candles, 177 perps), a 20% hour happened 31 times and a
 30% low-to-high hour 59 times, many of them on two coins; with the cooldown that is a few alerts a
@@ -58,9 +57,6 @@ def config() -> dict:
         "shock_15m": _f("UNUSUAL_SHOCK_15M", 0.15),
         "swing_1h": _f("UNUSUAL_SWING_1H", 0.30), "swing_1h_crit": _f("UNUSUAL_SWING_1H_CRIT", 0.50),
         "funding_h": _f("UNUSUAL_FUNDING_H", 0.001), "funding_h_crit": _f("UNUSUAL_FUNDING_H_CRIT", 0.002),
-        "oi_up": _f("UNUSUAL_OI_UP_1H", 0.50), "oi_up_crit": _f("UNUSUAL_OI_UP_1H_CRIT", 1.00),
-        "oi_down": _f("UNUSUAL_OI_DOWN_1H", 0.40), "oi_down_crit": _f("UNUSUAL_OI_DOWN_1H_CRIT", 0.60),
-        "oi_min_usd": _f("UNUSUAL_OI_MIN_USD", 500_000),
         "cooldown_s": _f("UNUSUAL_COOLDOWN_MIN", 180) * 60,
         # Funding stays extreme for days once it gets there: once a day, unless it turns critical.
         "funding_cooldown_s": _f("UNUSUAL_FUNDING_COOLDOWN_MIN", 1440) * 60,
@@ -136,13 +132,12 @@ def measure(h: Deque[Sample], now: float) -> Optional[dict]:
     t, px, fr, oi = h[-1]
     if now - t > 3 * INTERVAL_S:
         return None
-    m = {"px": px, "funding": fr, "oi": oi, "oi_usd": oi * px}
+    m = {"px": px, "funding": fr, "oi_usd": oi * px}
     b1 = _at(h, now, 3600, 600)              # needs a sample 50 to 61 minutes old
     if b1:
         win = [s for s in h if s[0] >= b1[0]]
         lo, hi = min(s[1] for s in win), max(s[1] for s in win)
-        m.update(ch_1h=px / b1[1] - 1, range_1h=hi / lo - 1, oi_ch_1h=(oi / b1[3] - 1) if b1[3] > 0 else None,
-                 oi_usd_before=b1[3] * b1[1])
+        m.update(ch_1h=px / b1[1] - 1, range_1h=hi / lo - 1)
     b15 = _at(h, now, 900, 180)              # a sample 12 to 16 minutes old
     if b15:
         m["ch_15m"] = px / b15[1] - 1
@@ -169,14 +164,6 @@ def classify(m: dict, cfg: dict) -> List[dict]:
         out.append({"kind": "funding", "severity": "critical" if abs(fr) >= cfg["funding_h_crit"] else "high",
                     "direction": "up" if fr > 0 else "down", "value": fr,
                     "headline": f"Funding {fr * 8760 * 100:+,.0f}% a year ({fr * 100:+.3f}% an hour)"})
-    oc = m.get("oi_ch_1h")
-    if oc is not None and max(m.get("oi_usd") or 0, m.get("oi_usd_before") or 0) >= cfg["oi_min_usd"]:
-        if oc >= cfg["oi_up"]:
-            out.append({"kind": "oi", "severity": "critical" if oc >= cfg["oi_up_crit"] else "high",
-                        "direction": "up", "value": oc, "headline": f"Open interest {oc * 100:+.0f}% in the last hour"})
-        elif oc <= -cfg["oi_down"]:
-            out.append({"kind": "oi", "severity": "critical" if oc <= -cfg["oi_down_crit"] else "high",
-                        "direction": "down", "value": oc, "headline": f"Open interest {oc * 100:+.0f}% in the last hour"})
     return out
 
 
@@ -203,14 +190,11 @@ def snapshot(m: dict) -> str:
     if m.get("ch_1h") is not None:
         parts.append(f"1h {m['ch_1h'] * 100:+.0f}%")
     parts.append(f"funding {m['funding'] * 8760 * 100:+,.0f}%/yr")
-    oi = f"OI ${m['oi_usd'] / 1e6:,.1f}M"
-    if m.get("oi_ch_1h") is not None:
-        oi += f" ({m['oi_ch_1h'] * 100:+.0f}% 1h)"
-    parts.append(oi)
+    parts.append(f"OI ${m['oi_usd'] / 1e6:,.1f}M")
     return " · ".join(parts)
 
 
-_TYPE = {"shock": "PRICE_SHOCK", "swing": "PRICE_SWING", "funding": "EXTREME_FUNDING", "oi": "OI_SURGE"}
+_TYPE = {"shock": "PRICE_SHOCK", "swing": "PRICE_SWING", "funding": "EXTREME_FUNDING"}
 
 
 def tick(rows: Dict[str, Tuple[float, float, float]], now: float, symbols: Optional[Dict[str, str]] = None,
@@ -251,7 +235,7 @@ def load() -> None:
         return
     now = time.time()
     for e in reversed(raw.get("events") or []):
-        if isinstance(e, dict) and now - float(e.get("timestamp") or 0) <= KEEP_S:
+        if isinstance(e, dict) and e.get("kind") in _TYPE and now - float(e.get("timestamp") or 0) <= KEEP_S:
             _events.appendleft(e)
     for k, v in (raw.get("last") or {}).items():
         coin, _, kind = k.rpartition(":")

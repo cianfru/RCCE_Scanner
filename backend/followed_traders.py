@@ -223,8 +223,9 @@ def chat_ids() -> set:
     return set(default_chats())
 
 
-def telegram_status() -> str:
-    """"ready", "no-chat" (bot running but nobody to send to) or "off" (no bot)."""
+def telegram_status(cat: str) -> str:
+    """"ready", "muted" (the category is off in /alerts), "no-chat" (bot running but nobody to
+    send to) or "off" (no bot)."""
     try:
         from telegram_bot import get_telegram_bot
         bot = get_telegram_bot()
@@ -232,4 +233,7 @@ def telegram_status() -> str:
             return "off"
     except Exception:
         return "off"
-    return "ready" if chat_ids() else "no-chat"
+    if not chat_ids():
+        return "no-chat"
+    from tg_alerts import enabled
+    return "ready" if enabled(cat) else "muted"

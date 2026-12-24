@@ -3,12 +3,17 @@ Telegram delivery rules: which alerts go out at once, and when.
 
 Every instant message goes through ``submit``. A category that is off sends nothing. The
 same category and key (a coin and what happened to it) goes out at most once in 24 hours.
-At most ``cap`` alerts go out between two daily briefs; the rest, and anything that comes
-in during quiet hours or a pause, is held and listed in the next brief. Liquidation
-warnings are the one exception: they ignore quiet hours and the cap (still once per key).
+At most ``cap`` alerts go out between two brief times; the rest, and anything that comes
+in during quiet hours or a pause, is held. Held alerts go out together once quiet hours end
+(``flush_held``), or in the daily brief when that is on. Liquidation warnings are the one
+exception: they ignore quiet hours and the cap (still once per key).
+
+Since 24 December 2026 (owner's request) this bot carries anomalies only: unusual price moves
+and extreme funding on any coin, plus liquidation warnings on the owner's positions. The brief
+and every other category are off until switched on in /alerts.
 
 What /alerts changes (categories, the brief, quiet hours, pause) and the delivery record
-(sent keys, held alerts, the count since the last brief, the watched coins' last readings)
+(sent keys, held alerts, the count since the last brief time, the watched coins' last readings)
 live in one small JSON file on the data volume, next to watched_coins.json. The defaults
 and the cap and thresholds come from the environment (TELEGRAM_QUIET, TELEGRAM_DAILY_CAP,
 TELEGRAM_FOLLOW_MIN_USD, TELEGRAM_LIQ_PCT; TELEGRAM_BRIEF_TIME and TELEGRAM_TZ for time).
@@ -55,14 +60,14 @@ def _env_int(name: str, default: int) -> int:
         return default
 
 
-# key, label, on by default. The first four are what the owner acts on; the rest stay
-# available behind "More" in /alerts.
+# key, label, on by default. The rest stay available behind "More" in /alerts.
 CATEGORIES: List[Tuple[str, str, bool]] = [
-    ("positions", "My positions", True),
-    ("watched", "Watched coins", True),
-    ("followed", "Followed traders", True),
-    ("anomalies", "Anomalies on my coins", True),
-    ("unusual", "Unusual moves: price, funding, open interest", True),
+    ("unusual", "Unusual moves: price, extreme funding", True),
+    ("liquidation", "Liquidation near on my positions", True),
+    ("positions", "My positions: exit signal, weekly band", False),
+    ("watched", "Watched coins", False),
+    ("followed", "Followed traders", False),
+    ("anomalies", "Order-flow anomalies on my coins", False),
     ("signals", "4H signal changes, all coins", False),
     ("whales", "Whale follows", False),
     ("bridge", "Bridge flow", False),
@@ -76,11 +81,12 @@ CATEGORIES: List[Tuple[str, str, bool]] = [
 CORE = [c for c, _, on in CATEGORIES if on]
 LABEL = {c: label for c, label, _ in CATEGORIES}
 QUIET_PRESETS = [["23:00", "07:30"], ["22:00", "08:00"], ["00:00", "07:00"], None]
+VERSION = 2          # 2: anomalies only. An older record's switches and brief are dropped once.
 CHAT_SET = ("on", "brief", "quiet", "paused_until")        # settings changed from the chat
 
 
 def defaults() -> dict:
-    return {"on": {c: on for c, _, on in CATEGORIES}, "brief": True, "quiet": _env_quiet(),
+    return {"on": {c: on for c, _, on in CATEGORIES}, "brief": False, "quiet": _env_quiet(),
             "paused_until": 0.0, "cap": _env_int("TELEGRAM_DAILY_CAP", 6),
             "follow_min_usd": _env_int("TELEGRAM_FOLLOW_MIN_USD", 25_000),
             "liq_pct": _env_int("TELEGRAM_LIQ_PCT", 15)}
@@ -95,7 +101,7 @@ _loaded = False
 
 
 def _blank() -> dict:
-    return {"settings": defaults(), "sent": {}, "held": [], "period": 0.0, "count": 0,
+    return {"v": VERSION, "settings": defaults(), "sent": {}, "held": [], "period": 0.0, "count": 0,
             "last_brief": "", "watch": {}, "brief_watch": {}}
 
 
@@ -107,6 +113,11 @@ def _load() -> dict:
     _state = _blank()
     try:
         raw = json.loads(PATH.read_text())
+        if int(raw.get("v") or 1) < VERSION:
+            raw["v"] = VERSION
+            raw["settings"] = {k: v for k, v in (raw.get("settings") or {}).items() if k not in ("on", "brief")}
+            raw["held"] = [h for h in raw.get("held") or []
+                           if h.get("cat") == "unusual" and "Open interest" not in str(h.get("line"))]
         for k in _state:
             if k in raw:
                 _state[k] = raw[k]
@@ -377,7 +388,10 @@ def gate(st: dict, cat: str, key: str, text: str, line: Optional[str], now: floa
     capped = not capless and st["count"] >= int(s.get("cap") or 0)
     hold = paused_at(s, now) or (not urgent and (in_quiet(now, s.get("quiet")) or capped))
     if hold:
-        st["held"].append({"ts": now, "cat": cat, "line": line or text.split("\n")[0]})
+        held = {"ts": now, "cat": cat, "line": line or text.split("\n")[0]}
+        if capped and not in_quiet(now, s.get("quiet")) and not paused_at(s, now):
+            held["cap"] = True                     # waits for the next period, not for the end of quiet hours
+        st["held"].append(held)
         st["held"] = st["held"][-HELD_MAX:]
         return "held"
     return "send"
@@ -424,13 +438,39 @@ def take_held() -> List[dict]:
     return out
 
 
+DIGEST_MAX = 20
+
+
+async def flush_held(now: Optional[float] = None) -> int:
+    """With the daily brief off: send what quiet hours, a pause or the cap held back, in one
+    message, once that reason is over. Returns how many alerts it carried; a failed send keeps them."""
+    st = _load()
+    now = now or time.time()
+    s = st["settings"]
+    if s.get("brief") or not st["held"] or paused_at(s, now) or in_quiet(now, s.get("quiet")):
+        return 0
+    start = period_start(now)
+    ready = [h for h in st["held"] if not (h.get("cap") and h["ts"] >= start)]
+    if not ready:
+        return 0
+    lines = [f"{hm(h['ts'])} {h['line']}" for h in ready[-DIGEST_MAX:]]
+    if len(ready) > DIGEST_MAX:
+        lines.append(f"+{len(ready) - DIGEST_MAX} earlier")
+    st["held"] = [h for h in st["held"] if h not in ready]     # taken before the send: an alert may be held meanwhile
+    n = await _deliver(default_chats(), "<b>While alerts were held</b>\n" + "\n".join(lines))
+    if not n:
+        st["held"] = (ready + st["held"])[-HELD_MAX:]
+    save()
+    return len(ready) if n else 0
+
+
 def status_line(now: Optional[float] = None) -> str:
-    """One line for /alerts: the count since the last brief, held alerts, pause."""
+    """One line for /alerts: the capped count since the last brief time, held alerts, pause."""
     st = _load()
     now = now or time.time()
     s = st["settings"]
     count = st["count"] if st.get("period") == period_start(now) else 0
-    parts = [f"{count} of {s['cap']} sent since the brief", f"{len(st['held'])} held for the brief"]
+    parts = [f"{count} of {s['cap']} sent since {BRIEF_TIME}", f"{len(st['held'])} held"]
     if paused(now):
         parts.append(f"paused until {local(s['paused_until']).strftime('%a %H:%M')}")
     return " · ".join(parts)
@@ -445,7 +485,7 @@ def alerts_view(page: str = "main", now: Optional[float] = None) -> Tuple[str, L
     q = s.get("quiet")
     quiet = f"{q[0]}-{q[1]}" if q else "off"
     lines = ["<b>Alerts</b>",
-             f"Brief {BRIEF_TIME} · quiet hours {quiet} · at most {s['cap']} a day",
+             f"Brief {BRIEF_TIME if s['brief'] else 'off'} · quiet hours {quiet} · at most {s['cap']} a day, unusual moves aside",
              esc(status_line(now))]
     rows: List[List[Tuple[str, str]]] = []
     cats = [c for c, _, on in CATEGORIES if on] if page == "main" else [c for c, _, on in CATEGORIES if not on]

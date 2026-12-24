@@ -70,7 +70,6 @@ export function FocusBody({ c, tf, box, row, intel, updatedAt, watched, mine, st
       {row && <button type="button" className="te-link" onClick={() => onChart(row)}>Chart</button>}
       <a className="te-link" href={hlTradeUrl(c, row)} target="_blank" rel="noopener noreferrer">Trade on Hyperliquid ↗</a>
     </div>
-    {isWatched && <p className="smap-note">Telegram: exit signal</p>}
     {children}
   </>;
 }

@@ -132,8 +132,8 @@ class TelegramBot:
         await self._send_html(
             update,
             "<b>Reflex</b>\n"
-            f"A brief every morning at {ta.BRIEF_TIME}; instant alerts only for your positions, "
-            "watched coins, followed traders and anomalies on them.\n\n"
+            "Unusual price moves and extreme funding on any coin, and a warning when one of your "
+            "positions nears liquidation. /alerts turns the rest on.\n\n"
             "/brief the brief now\n"
             "/alerts what sends a message\n"
             "/watch 0x... your wallet\n"

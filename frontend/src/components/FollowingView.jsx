@@ -9,7 +9,7 @@ import Locked from "./Locked.jsx";
 
 const COHORT_NAME = { money_printer: "profitable trader", smart_money: "large account", elite: "both" };
 
-// Followed traders: current positions and recorded changes; changes also go to Telegram.
+// Followed traders: current positions and recorded changes; changes also go to Telegram when that alert is on.
 export default function FollowingView() {
   const { data, toggle, reload } = useFollowed();
   const [addr, setAddr] = useState("");
@@ -37,6 +37,8 @@ export default function FollowingView() {
         {traders.length ? `${traders.length} followed trader${traders.length > 1 ? "s" : ""}.` : "No followed traders yet."}{" "}
         {data && (data.telegram === "ready"
           ? "Opens, closes, adds and cuts of $10K or more are sent to Telegram."
+          : data.telegram === "muted"
+          ? "Changes show here."
           : data.telegram === "no-chat"
           ? "Telegram has no chat to send to yet: send /watch followed by your wallet address to the bot once, and changes will arrive there."
           : "The Telegram bot is not running on the server, so changes show here only.")}

@@ -791,7 +791,7 @@ function WalletDetail({ address, onClose, isMobile }) {
             type="button"
             onClick={toggleFollow}
             disabled={followBusy}
-            title={isFollowing ? "Unfollow: stop the Telegram alerts for this wallet" : "Follow: list this wallet under Following and send its changes to Telegram"}
+            title={isFollowing ? "Unfollow this wallet" : "Follow: list this wallet's position changes under Following"}
             aria-pressed={isFollowing}
             style={{
               height: 30, padding: "0 4px", background: "none", border: 0,
@@ -1580,7 +1580,7 @@ function SymbolDetail({ symbol, consensus, onClose, onWalletClick, isMobile }) {
 // `tab === key` branch in the panel body. Two views show; the rest sit under "More views".
 const MAIN_TABS = [
   { key: "consensus", label: "Consensus" },
-  { key: "favorites", label: "Following", title: "Traders you follow, with Telegram alerts on their changes" },
+  { key: "favorites", label: "Following", title: "Traders you follow, and their position changes" },
   { key: "leaderboard", label: "Leaderboard", title: "Profitable traders ranked by PnL" },
 ];
 const MORE_TABS = [

@@ -54,6 +54,7 @@ test("watch failures map to a reason and a message", () => {
 
 test("watch success keeps today's texts", () => {
   assert.equal(watchToast("TIA", { ok: true, watching: true }, "ready"), "Watching TIA. Alerts go to Telegram.");
+  assert.equal(watchToast("TIA", { ok: true, watching: true }, "muted"), "Watching TIA.");
   assert.equal(watchToast("TIA", { ok: true, watching: true }, "no_chat"), "Watching TIA. Telegram has no chat yet: send /watch to the bot once.");
   assert.equal(watchToast("TIA", { ok: true, watching: false }, "ready"), "Stopped watching TIA");
 });

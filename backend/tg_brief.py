@@ -1,5 +1,6 @@
 """
-The daily Telegram brief: one message a day at TELEGRAM_BRIEF_TIME (08:00) in TELEGRAM_TZ
+The daily Telegram brief (off by default since 24 December 2026; /brief still sends one, and
+/alerts turns it back on): one message a day at TELEGRAM_BRIEF_TIME (08:00) in TELEGRAM_TZ
 (Europe/Rome), a small picture of the Radar with a short caption:
 
   market state (consensus, share of coins in Uptrend, day of the risk-on run)
@@ -420,12 +421,14 @@ def brief_due(now: float, last_brief: str, grace: float = GRACE_S) -> bool:
 
 
 async def run_scheduler() -> None:
-    """Send the brief at the brief time each day; wakes at least every 10 minutes."""
+    """Send the brief at the brief time each day when it is on, else what quiet hours held back;
+    wakes at least every 10 minutes."""
     await asyncio.sleep(90)
     while True:
         now = time.time()
         try:
-            if ta.settings().get("brief", True) and brief_due(now, ta.state().get("last_brief", "")):
+            await ta.flush_held()
+            if ta.settings().get("brief") and brief_due(now, ta.state().get("last_brief", "")):
                 await send_brief(now=now, scheduled=True)
         except Exception as exc:
             logger.warning("brief: %s", exc)

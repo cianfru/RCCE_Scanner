@@ -29,8 +29,8 @@ export function stepLabel(tSec, tf) {
   return tf === "1d" ? `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}` : `${WEEKDAYS[d.getDay()]} ${two(d.getHours())}:${two(d.getMinutes())}`;
 }
 
-export const STAR_TIP = "Starred: pinned to the top of the scanner and scanned more often. Telegram opportunity alerts include starred coins.";
-export const WATCH_TIP = "Watching: a Telegram message when it gets an exit signal; Uptrend changes appear in the daily brief.";
+export const STAR_TIP = "Starred: pinned to the top of the scanner and scanned more often.";
+export const WATCH_TIP = "Watching: kept on your watch list.";
 
 export function Crowd({ k }) {
   return k ? <b className="smap-crowd" style={{ color: crowdColor(k) }}>{CROWD_WORD[k]}</b> : null;

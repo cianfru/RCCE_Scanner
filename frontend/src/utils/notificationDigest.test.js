@@ -15,10 +15,11 @@ test('uses actual anomaly context and type rather than generic placeholder text'
  const [row]=notificationDigest({anomalies:[{symbol:'VVV/USDT',dedup_key:'vvv-volume',anomaly_type:'VOLUME_SPIKE',context:'Relative volume 4.1x normal (z=6.5)',severity:'high'}]});
  assert.equal(row.title,'Volume spike');assert.equal(row.entries[0].summary,'Relative volume 4.1x normal');assert.match(row.entries[0].text,/z=6.5/);
 });
-test('open interest anomalies are titled by direction',()=>{
- const [drop]=notificationDigest({anomalies:[{symbol:'X/USDT',dedup_key:'x',anomaly_type:'OI_SURGE',current_value:-7.2,context:'OI -7.2% change (z=3.1)'}]});
- const [jump]=notificationDigest({anomalies:[{symbol:'Y/USDT',dedup_key:'y',anomaly_type:'OI_SURGE',current_value:6.1,context:'OI +6.1% change (z=3.0)'}]});
- assert.equal(drop.title,'Open interest drop');assert.equal(jump.title,'Open interest jump');
+test('open interest never shows, and funding only from the unusual-moves monitor', () => {
+  const oi = {symbol:'X/USDT', dedup_key:'x', anomaly_type:'OI_SURGE', current_value:55, context:'OI +55% change'};
+  const mild = {symbol:'Y/USDT', dedup_key:'y', anomaly_type:'EXTREME_FUNDING', current_value:0.00034, context:'+300% annualized funding (z=6.0)'};
+  const real = {symbol:'Z/USDT', dedup_key:'unusual:Z:funding:1', anomaly_type:'EXTREME_FUNDING', current_value:-0.002, context:'Funding -1,752% a year'};
+  assert.deepEqual(notificationDigest({anomalies:[oi, mild, real], unusual:[oi, real]}).map(g => g.symbol), ['Z/USDT']);
 });
 
 test('convergence alerts appear under Traders with their detail', () => {
@@ -30,7 +31,7 @@ test('convergence alerts appear under Traders with their detail', () => {
 
 test('unusual moves: headline as summary, snapshot in the entry, titled by kind', () => {
   const [g] = notificationDigest({unusual:[{symbol:'INIT/USDT', anomaly_type:'PRICE_SHOCK', current_value:0.47, severity:'critical',
-    context:'+47% in the last hour', detail:'$0.231 · 1h +47% · funding -1,839%/yr · OI $4.1M (+62% 1h)', timestamp:5, dedup_key:'unusual:INIT:shock:5'}]});
+    context:'+47% in the last hour', detail:'$0.231 · 1h +47% · funding -1,839%/yr · OI $4.1M', timestamp:5, dedup_key:'unusual:INIT:shock:5'}]});
   assert.equal(g.category, 'Market change'); assert.equal(g.title, 'Price spike');
   assert.equal(g.entries[0].summary, '+47% in the last hour');
   assert.match(g.entries[0].text, /funding -1,839%\/yr/);
