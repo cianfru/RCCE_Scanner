@@ -11,6 +11,7 @@ import csv
 import io
 import json
 import re
+import ssl
 import sys
 import threading
 import time
@@ -35,10 +36,13 @@ SKIP = {"USDC", "BUSD", "TUSD", "PAX", "USDP", "USDS", "USDSB", "SUSD", "DAI", "
         "PAXG", "XAUT", "WBTC", "WBETH", "BNSOL", "BETH", "USDSOLD", "U", "KGST"}
 
 
+TLS = ssl.create_default_context()                       # one for all requests: building it is the costly part
+
+
 def get(url: str, tries: int = 6):
     for k in range(tries):
         try:
-            with urllib.request.urlopen(url, timeout=40) as r:
+            with urllib.request.urlopen(url, timeout=40, context=TLS) as r:
                 return r.read()
         except urllib.error.HTTPError as e:
             if e.code in (400, 404):
@@ -120,7 +124,7 @@ def oi() -> None:
         todo = [(n, x) for x in days if str(x) not in have]
         if not todo:
             continue
-        with ThreadPoolExecutor(64) as ex:
+        with ThreadPoolExecutor(32) as ex:
             for _, day, v in ex.map(day_of, todo):
                 have[str(day)] = v
         f.write_text(json.dumps(have))
