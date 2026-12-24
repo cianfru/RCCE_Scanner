@@ -29,3 +29,4 @@ backend/data/negative_funding_cache/
 backend/hyperliquid_universe.json
 backend/data/shock_reversal_cache/
 backend/data/candle_analog_cache/
+backend/data/market_turns_cache/
