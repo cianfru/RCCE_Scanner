@@ -357,10 +357,10 @@ def run(out: str) -> None:
     t = m.t[-1]
     res["today"] = {**{k: m.by[t][k] for k in ("day", "fast", "slow", "z", "lows", "highs", "corr")}, "oi14": m.oi_change(t), "corr_rank": m.pct.get(t),
                     "on": [s for s, _, f, _ in SIGNS if getattr(m, f)(t)], "lately": {s: iso(e[-1]) for s, e in ev.items() if e and t - e[-1] <= APART}}
-    Path(out).write_text(json.dumps(res))
-    print(json.dumps({k: v for k, v in res.items() if k != "signs"}, indent=1))
+    Path(out).write_text(json.dumps(res, default=lambda x: x.item()))          # numpy scalars
+    print(json.dumps({k: v for k, v in res.items() if k != "signs"}, indent=1, default=lambda x: x.item()))
     for s, x in res["signs"].items():
-        print(s, x["name"], json.dumps(x["deciding"]))
+        print(s, x["name"], json.dumps(x["deciding"], default=lambda v: v.item()))
 
 
 if __name__ == "__main__":

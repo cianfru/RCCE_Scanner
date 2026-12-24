@@ -65,3 +65,35 @@ BTC's next 30 and 60 days; the typical coin's next 60; the outcome by how many s
 
 - **One threshold changed, as allowed:** open interest built up, from 25% to **15%** in 14 days: 23 events (16 / 7). Nothing else changed.
 - **Open interest before December 2021 is Bitcoin's alone.** Binance's archive starts later for the other coins (one coin on file on the days checked through September 2021, about 26 from December 2021).
+
+# Results (24 December 2026)
+
+**No sign is met: context, not a signal.** None said more about the typical coin's next 30 days than the level of daily breadth already does.
+
+Typical coin, next 30 days:
+
+| Sign | Events | Median | Comparison | Median excess | Right way | p (2% or less) | Halves (before / from 2023) |
+|---|---:|---:|---:|---:|---:|---:|---|
+| 1 up: 4H recovered, daily washed out | 22 | -4.4% | -0.3% | -2.6 | 9 of 22 | 0.91 | +1.7 / -16.8 |
+| 1 down: 4H broken, daily broad | 27 | -3.3% | -5.0% | +1.2 | 13 of 27 | 0.82 | -13.0 / +2.2 |
+| 2 up: open interest flushed | 15 | -3.4% | -5.0% | +1.1 | 9 of 15 | 0.32 | +13.5 / +0.3 |
+| 2 down: open interest built up | 22 | -6.8% | -3.9% | -1.8 | 12 of 22 | 0.30 | +7.2 / -11.3 |
+| 3 up: BTC near its low, fewer new lows | 15 | -3.6% | -3.8% | +3.5 | 8 of 15 | 0.48 | -4.7 / +4.6 |
+| 3 down: BTC near its high, fewer new highs | 13 | -8.8% | -3.9% | -2.5 | 7 of 13 | 0.37 | +6.3 / -9.5 |
+| 4 up: panic easing | 14 | -9.2% | -4.1% | -8.4 | 4 of 14 | 0.80 | -1.3 / -8.4 |
+| 4 down: calm ending | 10 | -11.2% | -5.4% | -8.3 | 6 of 10 | 0.23 | -11.5 / -5.1 |
+
+- **Panic easing went the wrong way.** The typical coin was lower 60 days later after 12 of 14 (median -20%).
+- **Calm ending is the only one with the size and the same side in both halves,** but 10 events are few and chance does as well 23% of the time.
+- **BTC's next 30 and 60 days:** no sign would pass there either (30-day p from 0.13 to 0.90).
+- **Counting how many signs agree** gave no order: days with a net +2 were followed by -8%, days with a net -2 by -13%, days at 0 by -4%.
+
+**Check.** A separate script, written from this document, recomputed the signs from the raw candles and open interest: same number of events, same median and same excess for all eight; new lows, new highs and the correlation agreed on every sampled day. It reuses the engine's regimes. Two numeric types had to be converted before the result could be saved; no rule changed.
+
+## Looked at after the results (not declared)
+
+- **The market changed in 2023.** With 25% or fewer coins in uptrend, the typical coin was higher 30 days later on 60% of days before 2023 (BTC 72%) and on 22% since (BTC 47%). Since 2023 it rose over 34% of all 30-day windows (BTC 56%). Days overlap, so this is a few episodes.
+- **4H recovered, daily washed out, since 2023:** the typical coin was lower 30 days later after 10 of 12 (median -16%), BTC after 8 of 12. The one on 10 November 2026 was followed by -34% (BTC -36%).
+- **BTC near its low with fewer new lows, since 2023:** BTC was higher 30 days later after 7 of 8 (median +5%), the typical coin after 4 of 8. Before 2023, 4 and 3 of 7.
+- **Today:** signs 1 up (14 December) and 3 up (15 December) are both recent. The eight earlier times they came within 15 days of each other, the typical coin rose after 2 and BTC after 4.
+- **Open interest today:** up 2% over 14 days on 20 December, after building up 16% during the fall to 4 December: no flush.
