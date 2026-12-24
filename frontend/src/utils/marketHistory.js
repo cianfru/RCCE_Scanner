@@ -54,6 +54,22 @@ export function inRange(rows, rangeKey) {
   return rows.filter(x => x.day >= from);
 }
 
+// The share of coins in uptrend on 4H at each daily close, by day (backend market_history.fast_view).
+export const fastByDay = data => new Map((data?.fast?.pct || [])
+  .map((v, i) => [data.fast.first + i, v == null ? null : v / 100]));
+
+// Past days the market had recovered on 4H while still washed out on 1D, oldest first, with what the typical coin and
+// BTC did over the next 30 days: the closed ones counted (all, and since 1 January 2023), the newest maybe still open.
+export const SINCE_DAY = 19358;
+export function fastCases(data) {
+  const all = data?.fast?.cases || [];
+  const closed = all.filter(c => c.age == null && c.alt30 != null);
+  const lower = (xs, k) => xs.filter(c => c[k] < 0).length;
+  const late = closed.filter(c => c.day >= SINCE_DAY);
+  return { all, n: closed.length, alt: lower(closed, "alt30"), btc: lower(closed, "btc30"),
+    late: { n: late.length, alt: lower(late, "alt30"), btc: lower(late, "btc30") } };
+}
+
 // Fear & Greed by day, for joining onto the breadth rows.
 export const fearGreedByDay = data => new Map((data?.fear_greed || []).map(([d, v]) => [d, v]));
 
@@ -315,7 +331,7 @@ export const COPY = {
   empty: "No history in this range.",
   rangeLabel: "Range",
   overlaysLabel: "Add to the chart",
-  overlays: { overheated: "Overheated", downtrend: "Downtrend", median_z: "Median z", fg: "Fear & Greed" },
+  overlays: { fast: "On 4H", overheated: "Overheated", downtrend: "Downtrend", median_z: "Median z", fg: "Fear & Greed" },
   fanToggle: "What followed similar days",
   more: "More history: past episodes and the forward test",
   less: "Less history",
@@ -330,7 +346,7 @@ export const COPY = {
 
   readout: {
     today: "Today", uptrend: "Uptrend", btc: "BTC", alt: "Typical alt", ordinary: "all days",
-    overheated: "Overheated", downtrend: "Downtrend", median_z: "Median z", fg: "Fear & Greed",
+    fast: "On 4H", overheated: "Overheated", downtrend: "Downtrend", median_z: "Median z", fg: "Fear & Greed",
     range: s => `range ${s}`,
     mid: s => `mid ${s}`,
     fanHead: "After similar days",
@@ -381,6 +397,15 @@ export const COPY = {
     pending: d => `${dayDate(d)} · ${COPY.episodes.due(dayDate(d + 30, false))}`,
   },
 
+  fast: {
+    head: "4H recovered, daily washed out",
+    count: c => `coins lower after ${c.alt} of ${c.n} · ${c.late.alt} of ${c.late.n} since 2023`,
+    key: { alt: "typical coin, next 30 days", btc: "BTC" },
+    tip: c => [dayDate(c.day), `4H ${pctLabel(c.fast)}, daily ${pctLabel(c.slow)}`,
+      ...(c.age == null ? [`typical coin ${signedPct(c.alt30)} in 30 days`, `BTC ${signedPct(c.btc30)}`]
+        : [`day ${c.age} of 30, so far:`, `typical coin ${signedPct(c.alt_now)}`, `BTC ${signedPct(c.btc_now)}`])],
+  },
+
   ft: {
     head: "Forward test",
     scored: n => `${n} of 6 scored`,
@@ -397,6 +422,10 @@ export const COPY = {
 
   // Popovers: HelpTip, width 320, each 90 words or fewer. Each returns paragraphs.
   pop: {
+    fastTitle: "4H recovered, daily washed out",
+    fast: c => ["70% or more of coins in uptrend on 4H while 25% or fewer were on 1D. Each pair: the typical coin and BTC over the next 30 days; hollow while still open.",
+      `All ${c.n}: coins lower after ${c.alt}, BTC after ${c.btc}. Since 2023: ${c.late.alt} and ${c.late.btc} of ${c.late.n}. The split was noticed afterwards.`,
+      "Each day's 100 most traded coins, including ones that later died. Context, not a signal."],
     fanTitle: "How this is drawn",
     // The check line (with the median against all days) has the top priority: fit() never drops it first.
     fan: ctx => {
@@ -471,7 +500,7 @@ export function breadthContext(data, { range = "3m" } = {}) {
 // Mirrors what the market history page renders (pages/MarketPage.jsx; the wallet panels' words are walletHistory's);
 // the screenshots pass re-counts them on the page.
 // The page opens with the fan off and the older studies folded (fan, more: what the page shows once opened).
-export function visibleTexts(tab, data, { range = "3m", band, overlays = ["fg"], fan: fanOn = false, more = false } = {}) {
+export function visibleTexts(tab, data, { range = "3m", band, overlays = ["fast"], fan: fanOn = false, more = false } = {}) {
   const fg = data.fear_greed || [];
   const fgKpi = fg.length ? [COPY.kpi.fg, COPY.kpi.pct(50)] : [];
   if (tab === "fear") {
@@ -497,6 +526,8 @@ export function visibleTexts(tab, data, { range = "3m", band, overlays = ["fg"],
     marks && COPY.runs.head(x.on), marks && COPY.runs.nowKey(c.day, c.reached, c.past, x.on),
     marks?.later && COPY.runs.laterKey(marks.later.day, c.lasted_more, c.reached),
   ];
+  const fc = fastCases(data);
+  if (fc.n) out.push(COPY.fast.head, COPY.fast.count(fc), COPY.fast.key.alt, COPY.fast.key.btc);
   if (fanOn) {
     out.push(x.fan ? COPY.caption(x.fan.episodes.length, x.fan.runs, x.fan.too_few) : COPY.tooFewDays,
       x.fan && !x.fan.too_few && COPY.legend.median, x.fan && COPY.legend.range,
