@@ -258,6 +258,7 @@ def test_record_sends_owner_and_accounts_separately(on, outbox, monkeypatch):
     """The owner's wallets keep the owner's alerts; a wallet only accounts follow goes to them."""
     monkeypatch.setattr(ta, "default_chats", lambda: [1])
     ta.settings().update({"quiet": None, "cap": 6})
+    ta.set_on("followed", True)                                    # off by default for the owner's bot
     owner_w, acct_w = addr(900), addr(100)
     ft.add(owner_w)
     accounts.follow(addr(1), acct_w)

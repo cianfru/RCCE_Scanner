@@ -192,7 +192,7 @@ export default function NotificationBell() {
     } catch (_) {}
   }, [walletAddress, setupFilter, sw.supported]);
 
-  // Unusual moves of the last 24 hours (price shocks, swings, extreme funding, open-interest jumps),
+  // Unusual moves of the last 24 hours (price shocks, swings, extreme funding),
   // checked once a minute on the server; polled directly while the tab is visible.
   useEffect(() => {
     const load = () => fetch(`${API_BASE}/api/notifications/unusual`)

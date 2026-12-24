@@ -29,7 +29,8 @@ def sent(tmp_path, monkeypatch):
     monkeypatch.setattr(ta, "BRIEF_TIME", "08:00")
     ta.reset()
     s = ta.settings()
-    s.update({"quiet": ["23:00", "07:30"], "cap": 6, "paused_until": 0.0})
+    s.update({"quiet": ["23:00", "07:30"], "cap": 6, "paused_until": 0.0, "brief": True})
+    s["on"].update({c: True for c in ("positions", "watched", "followed", "anomalies")})     # the gate's rules, all on
     out = []
 
     async def deliver(chats, text):
@@ -127,8 +128,9 @@ def test_off_categories_send_nothing(sent):
 def test_alerts_buttons_toggle_and_pause(sent):
     text, rows = ta.alerts_view("main", now=NOON)
     labels = [b[0] for r in rows for b in r]
-    assert "My positions: on" in labels and "Quiet hours: 23:00-07:30" in labels and "Pause 24h" in labels
-    assert ta.apply_callback("al:t:positions") == "main" and not ta.enabled("positions")
+    assert "Unusual moves: price, extreme funding: on" in labels and "Liquidation near on my positions: on" in labels
+    assert not any("Followed" in x for x in labels) and "Quiet hours: 23:00-07:30" in labels and "Pause 24h" in labels
+    assert ta.apply_callback("al:t:positions") == "more" and not ta.enabled("positions")
     assert ta.apply_callback("al:t:signals") == "more" and ta.enabled("signals")
     assert ta.apply_callback("al:q") == "main" and ta.settings()["quiet"] == ["22:00", "08:00"]
     ta.apply_callback("al:p", now=NOON)
@@ -142,6 +144,7 @@ def test_alerts_buttons_toggle_and_pause(sent):
 
 
 def test_settings_persist(sent):
+    ta.set_on("positions", True)
     ta.set_on("followed", False)
     ta.set_quiet(["22:30", "07:00"])
     ta._loaded = False
@@ -355,6 +358,79 @@ def test_position_alerts_exit_band_and_liquidation(sent, monkeypatch):
     assert sent[0][1] == "<b>ETH</b> · exit signal Trim (1D)\nYou hold long $12K · 3x · PnL +$230"
     assert sent[1][1].startswith("<b>ETH</b> · weekly close under the support band\nClose 2,400 · band 2,480-2,600")
     assert sent[2][1].startswith("<b>ETH</b> · liquidation 4.6% away\nPrice 2,410 · liquidation 2,300")
-    ta.set_on("positions", False)
+    ta.set_on("positions", False)                                  # exit and band notes off: liquidation still warns
+    ta.state()["sent"].clear()
     run(pm._position_alerts(w, [dict(pos[0], liq_px=2380)], px, {"ETH/USDT": {"signal": "LIGHT_LONG"}}))
-    assert len(sent) == 3
+    run(pm._position_alerts(w, [dict(pos[0], liq_px=2380)], px, {"ETH/USDT": {"signal": "TRIM"}}))
+    assert len(sent) == 4 and "liquidation 1.2% away" in sent[3][1]
+    ta.set_on("liquidation", False)
+    ta.state()["sent"].clear()
+    run(pm._position_alerts(w, [dict(pos[0], liq_px=2380)], px, {"ETH/USDT": {"signal": "TRIM"}}))
+    assert len(sent) == 4
+
+
+# ------------------------------------------------------------------ anomalies only (24 December 2026)
+def test_only_unusual_moves_and_liquidation_are_on_by_default():
+    d = ta.defaults()
+    assert [c for c, on in d["on"].items() if on] == ["unusual", "liquidation"] and d["brief"] is False
+
+
+def test_an_older_record_is_switched_to_anomalies_once(sent):
+    import json
+    line = lambda cat, text: {"ts": NIGHT, "cat": cat, "line": text}
+    ta.PATH.write_text(json.dumps({
+        "settings": {"on": {"followed": True, "whales": True, "unusual": True}, "brief": True, "quiet": ["22:00", "08:00"]},
+        "sent": {"unusual:XTEN:funding:high": [NIGHT, 86400]}, "last_brief": "2026-09-29",
+        "held": [line("unusual", "<b>XTEN</b> · Funding +903% a year"), line("unusual", "<b>NOT</b> · Open interest +55% in the last hour"),
+                 line("followed", "trader opened")]}))
+    ta._loaded = False
+    s = ta.settings()
+    assert not s["on"]["followed"] and not s["on"]["whales"] and s["on"]["unusual"] and not s["brief"]
+    assert s["quiet"] == ["22:00", "08:00"] and "unusual:XTEN:funding:high" in ta.state()["sent"]
+    assert [h["line"] for h in ta.state()["held"]] == ["<b>XTEN</b> · Funding +903% a year"]
+    ta.set_on("followed", True)                                    # a later choice is kept
+    ta._loaded = False
+    assert ta.enabled("followed")
+
+
+def test_alerts_held_at_night_arrive_when_quiet_hours_end(sent):
+    ta.settings()["brief"] = False
+    for i in range(3):
+        assert run(ta.submit("unusual", f"C{i}", f"<b>C{i}</b> · +40% in the last hour\n$1", now=NIGHT + i, capless=True)) == "held"
+    assert run(ta.flush_held(NIGHT + 60)) == 0 and sent == []      # still night
+    morning = utc(2026, 9, 30, 5, 31)                              # 07:31 Rome
+    assert run(ta.flush_held(morning)) == 3
+    assert sent[0][1].split("\n") == ["<b>While alerts were held</b>"] + [f"03:00 <b>C{i}</b> · +40% in the last hour" for i in range(3)]
+    assert run(ta.flush_held(morning + 600)) == 0 and len(sent) == 1
+
+
+def test_held_alerts_wait_for_the_brief_when_it_is_on_and_survive_a_failed_send(sent, monkeypatch):
+    run(ta.submit("unusual", "A", "a", now=NIGHT, capless=True))
+    assert run(ta.flush_held(NOON)) == 0                           # the brief is on: it lists them
+    ta.settings()["brief"] = False
+
+    async def fail(chats, text):
+        return 0
+    good = ta._deliver
+    monkeypatch.setattr(ta, "_deliver", fail)
+    assert run(ta.flush_held(NOON)) == 0 and len(ta.state()["held"]) == 1
+    monkeypatch.setattr(ta, "_deliver", good)
+    assert run(ta.flush_held(NOON)) == 1
+
+
+def test_capped_alerts_wait_for_the_next_day(sent):
+    ta.settings().update(brief=False, cap=0)
+    assert run(ta.submit("followed", "x", "x", now=NOON)) == "held"
+    assert run(ta.flush_held(NOON + 600)) == 0
+    assert run(ta.flush_held(utc(2026, 10, 1, 6, 30))) == 1
+
+
+def test_telegram_status_says_when_a_category_is_off(sent, monkeypatch):
+    import telegram_bot
+
+    class Bot:
+        app, _running = object(), True
+    monkeypatch.setattr(telegram_bot, "get_telegram_bot", lambda: Bot())
+    assert ft.telegram_status("followed") == "ready"
+    ta.set_on("followed", False)
+    assert ft.telegram_status("followed") == "muted"

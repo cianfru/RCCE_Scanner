@@ -335,7 +335,7 @@ class PositionMonitor:
     ):
         """Process a single watcher: fetch positions, detect changes, notify.
 
-        Instant alerts (category "positions", see _position_alerts): the 1D signal turns
+        Instant alerts (categories "positions" and "liquidation", see _position_alerts): the 1D signal turns
         against a position, a weekly close under the coin's support band, liquidation near.
         Everything else here (regime and signal notes, heat, OI, opportunities, the 6h
         overview) goes through the gate under categories that are off by default."""
@@ -723,9 +723,9 @@ class PositionMonitor:
     async def _position_alerts(self, watcher: Watcher, positions: List[dict],
                                results_by_symbol: Dict[str, dict], results_1d: Dict[str, dict]) -> None:
         """Exit signal (the 1D signal turns against the position), a weekly close under the
-        coin's support band (longs), liquidation near (ignores quiet hours and the cap)."""
+        coin's support band (longs); liquidation near is its own category (ignores quiet hours and the cap)."""
         import tg_alerts as ta
-        if not ta.enabled("positions"):
+        if not (ta.enabled("positions") or ta.enabled("liquidation")):
             return
         from tg_brief import stance
         now = time.time()
@@ -760,7 +760,7 @@ class PositionMonitor:
                 dist = abs(price - liq) / price * 100
                 if dist < liq_pct:
                     tier = "liq5" if dist < 5 else "liq"
-                    await ta.submit("positions", f"{tier}:{coin}",
+                    await ta.submit("liquidation", f"{tier}:{coin}",
                                     f"{ta.coin_b(coin)} · liquidation {dist:.1f}% away\n"
                                     f"Price {ta.px(price)} · liquidation {ta.px(liq)}\n{hold}",
                                     f"{ta.coin_b(coin)} liquidation {dist:.1f}% away",

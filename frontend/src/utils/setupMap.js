@@ -180,6 +180,7 @@ export const watchReason = (status, detail) => (status === 403
 export function watchToast(coin, result, telegram) {
   if (!result?.ok) return WATCH_MESSAGES[result?.reason] || WATCH_MESSAGES.error;
   if (!result.watching) return `Stopped watching ${coin}`;
+  if (telegram === "muted") return `Watching ${coin}.`;
   return telegram === "ready" ? `Watching ${coin}. Alerts go to Telegram.` : `Watching ${coin}. Telegram has no chat yet: send /watch to the bot once.`;
 }
 

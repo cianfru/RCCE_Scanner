@@ -71,13 +71,23 @@ def test_funding_extreme_both_ways():
     assert feed([1.0] * 3, funding=0.0009) == []
 
 
-def test_open_interest_jump_needs_size():
-    oi = [1_000_000.0] * 60 + [1_600_000.0]
-    ev = feed([1.0] * 61, oi=oi)
-    assert [(e["kind"], e["severity"], e["context"]) for e in ev] == [("oi", "high", "Open interest +60% in the last hour")]
-    u.reset()
-    small = [100_000.0] * 60 + [300_000.0]                  # $100K -> $300K: too small to count
-    assert feed([1.0] * 61, oi=small) == []
+def test_open_interest_raises_nothing():
+    ev = feed([1.0] * 61, oi=[1_000_000.0] * 60 + [5_000_000.0])
+    assert ev == []
+    assert "oi" not in u._TYPE
+
+
+def test_funding_of_300_percent_a_year_raises_nothing():
+    assert feed([1.0] * 3, funding=3.0 / 8760) == [] and feed([1.0] * 3, funding=-3.0 / 8760) == []
+
+
+def test_old_open_interest_events_are_dropped_on_load():
+    import json, time
+    now = time.time()
+    u.PATH.write_text(json.dumps({"events": [{"kind": "oi", "timestamp": now, "dedup_key": "a"},
+                                             {"kind": "funding", "timestamp": now, "dedup_key": "b"}], "last": {}}))
+    u.load()
+    assert [e["dedup_key"] for e in u.recent(24)] == ["b"]
 
 
 def test_cooldown_and_the_24_hour_list():

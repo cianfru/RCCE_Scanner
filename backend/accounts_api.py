@@ -140,9 +140,9 @@ async def wallet_logout(request: Request):
 
 
 # ------------------------------------------------------------------ the account
-def _telegram_status(user: Optional[str]) -> str:
+def _telegram_status(user: Optional[str], cat: str = "unusual") -> str:
     import followed_traders as ft
-    base = ft.telegram_status() if accounts.is_owner(user) else _bot_state()
+    base = ft.telegram_status(cat) if accounts.is_owner(user) else _bot_state()
     if base == "off" or accounts.is_owner(user):
         return base
     return "ready" if user and accounts.tg_chat(user) is not None else "no-chat"
@@ -202,10 +202,10 @@ async def my_follows(request: Request):
         import followed_traders as ft
         items = ft.items()
         return {"traders": _follow_rows(items, ft.events(None, 300)), "events": ft.events(None, 50),
-                "telegram": _telegram_status(user), "cap": None}
+                "telegram": _telegram_status(user, "followed"), "cap": None}
     items = accounts.follows(user)
     events = accounts.events_for(items, 200)
-    return {"traders": _follow_rows(items, events), "events": events[:50], "telegram": _telegram_status(user),
+    return {"traders": _follow_rows(items, events), "events": events[:50], "telegram": _telegram_status(user, "followed"),
             "cap": accounts.follow_cap()}
 
 
@@ -244,7 +244,7 @@ async def my_watch(request: Request):
     else:
         watched = accounts.watch_list(user)
     return {"coins": [{"coin": c, "tf": w.get("tf"), "added": w.get("added")} for c, w in watched.items()],
-            "telegram": _telegram_status(user)}
+            "telegram": _telegram_status(user, "watched")}
 
 
 @router.post("/api/me/watch")

@@ -83,7 +83,7 @@ export default function TraderEntries({ entries, onShow, loading = false, limit 
               </div>
               <button type="button" className={`te-fbtn${isFollowed ? " on" : ""}`} aria-pressed={isFollowed}
                 aria-label={`${isFollowed ? "Unfollow" : "Follow"} ${name}`}
-                title={isFollowed ? "Stop following this trader" : "Follow: Telegram alert when this trader opens, closes, adds or cuts a position"}
+                title={isFollowed ? "Stop following this trader" : "Follow: list this trader's position changes under Following"}
                 onClick={() => toggle(tr.address, `${tr.side} ${coin}`)}>
                 {isFollowed ? "Following" : "Follow"}
               </button>
