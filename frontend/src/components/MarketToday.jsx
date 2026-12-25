@@ -98,13 +98,12 @@ export default function MarketToday({ data, rows, onPick, onHoverCycle }) {
     {share != null && <Tile label="Coins in uptrend" tab="breadth" onPick={onPick} aria={`${pct(share)} of coins in uptrend. Open the Uptrend share tab`}
       info={<Info title="Coins in uptrend" paras={[
         "The share of coins the engine calls Uptrend on their daily close. At 55% or more the market is in a broad uptrend (risk-on).",
-        last?.fast != null ? "On 4H: the same coins on the 4-hour chart at that close, which moves sooner and turns back more often." : null,
         "The thin marks show yesterday (1d) and a week ago (1w).",
         below == null ? null : `Today's ${pct(share)} is lower than on ${Math.round(100 * (1 - below))}% of days since 2021.`,
       ].filter(Boolean)} />}>
       <strong>{pct(share)}</strong>
       <Bar v={100 * share} marks={[55]} ago={ago(sharePts, 100)} label={`${pct(share)} of coins in uptrend; the line is 55%`} />
-      <em>{last?.fast != null ? `${pct(last.fast)} on 4H · ` : ""}broad uptrend at 55%</em>
+      <em>broad uptrend at 55%</em>
     </Tile>}
     {c && <Tile label={c.kind === "down" ? "Broad downturn" : "Broad uptrend"} tab="cycles" onPick={onPick}
       aria={`Day ${c.today.days}. ${CYCOPY.sooner(c.sooner, c.past.length, c.kind)}. Open the Cycles tab`}

@@ -4,7 +4,7 @@ import HelpTip from "./HelpTip.jsx";
 import { Swatch, useWidth } from "./MarketHistoryChart.jsx";
 import { T } from "../theme.js";
 import { apiFetch } from "../edge.js";
-import { COPY, bandHead, bandShort, dayDate, episodesOf, pctLabel, runsMarks, fastCases, signedPct, stripCounts, stripScale,
+import { COPY, bandHead, bandShort, dayDate, episodesOf, pctLabel, runsMarks, signedPct, stripCounts, stripScale,
          yearOf } from "../utils/marketHistory.js";
 
 // The market history page's sections under its chart (risk-on runs, episodes, forward test) and their shared
@@ -24,7 +24,6 @@ export const loadHistory = () => loadOnce("/api/market-history");
 export const loadWallets = () => loadOnce("/api/market-history/wallets");
 
 export const OVERLAYS = () => [                      // a function: T is repainted on theme change
-  { key: "fast", color: "#d184b8" },
   { key: "overheated", color: T.yellow, dash: "4 3" },
   { key: "downtrend", color: T.red, dash: "5 3" },
   { key: "median_z", color: "#91b9e8", axis: "z" },
@@ -231,67 +230,6 @@ export function Episodes({ data, band, setBandLabel, ctx }) {
     </div>
     {eps.length > 5 && <button type="button" className="mh-link" aria-expanded={all} onClick={() => setAll(a => !a)}>
       {all ? COPY.episodes.fewer : COPY.episodes.all(eps.length)}</button>}
-  </section>;
-}
-
-// ------------------------------------------------------------------ 4H recoveries in a washed-out market
-
-// One pair of bars per past case (docs/reviews/market-turns-study.md): the typical coin, then BTC, over the 30 days
-// after. The newest is hollow until its 30 days have closed, at its change so far.
-export function FastCases({ data }) {
-  const [box, W] = useWidth();
-  const [hov, setHov] = useState(null);
-  const c = fastCases(data);
-  if (!c.n) return null;
-  const eps = c.all;
-  const phone = W < 520, wide = W >= 900;
-  const padL = 34, padR = 8, top = 2, h = phone ? 96 : wide ? 150 : 120, H = top + h + 18;
-  const slot = Math.min(wide ? 48 : 34, (W - padL - padR) / eps.length);
-  const cw = Math.max(3, slot * 0.34), bw = Math.max(2, slot * 0.2);
-  const m = 40;
-  const y = v => top + ((m - clip(v, m)) / (2 * m)) * h;
-  const cx = i => padL + i * slot + slot / 2;
-  const endX = padL + eps.length * slot;
-  const cols = eps.map(e => ({ start: e.day }));
-  const onMove = e => setHov(slotAt(e, W, padL, slot, eps.length));
-  const he = hov == null ? null : eps[hov];
-  // The hover box sits beside its pair, on the side with room, so the bars stay in view.
-  const beside = i => (cx(i) + slot / 2 + 204 <= W ? cx(i) + slot / 2 + 106 : cx(i) - slot / 2 - 106);
-  const bar = (v, x0, w, cls, key) => (v == null ? null : <g key={key} className={cls}>
-    <rect x={x0} width={w} y={Math.min(y(0), y(v))} height={Math.max(1, Math.abs(y(v) - y(0)))} />
-    {Math.abs(v) > m && <line className="mh-notch" x1={x0 - 1} x2={x0 + w + 1} y1={y(Math.sign(v) * m * 0.88)} y2={y(Math.sign(v) * m * 0.88)} />}
-  </g>);
-  return <section className="mh-section" aria-labelledby="mh-fast-title">
-    <div className="mh-sec-head">
-      <h3 id="mh-fast-title">{COPY.fast.head}<Info title={COPY.pop.fastTitle} paras={COPY.pop.fast(c)} /></h3>
-      <span className="mh-count">{COPY.fast.count(c)}</span>
-    </div>
-    <div ref={box} className="mh-mini mh-mini-tip">
-      <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label={`${COPY.fast.head}: ${COPY.fast.count(c)}`}
-        onPointerMove={onMove} onPointerDown={onMove} onPointerLeave={e => { if (e.pointerType === "mouse") setHov(null); }}>
-        {[20, -20].map(v => <g key={v}>
-          <line className="mh-grid" x1={padL} x2={endX} y1={y(v)} y2={y(v)} />
-          <text className="mh-tick" x={padL - 4} y={y(v) + 4} textAnchor="end">{v > 0 ? `+${v}%` : `−${-v}%`}</text>
-        </g>)}
-        {hov != null && <rect className="mh-run-hover" x={padL + hov * slot} width={slot} y={top} height={h} />}
-        {eps.map((e, i) => {
-          const open = e.age != null, a = open ? e.alt_now : e.alt30, b = open ? e.btc_now : e.btc30;
-          const x0 = cx(i) - (cw + bw + 1) / 2;
-          return <g key={e.day} className={open ? "mh-fast is-open" : "mh-fast"}>
-            {bar(a, x0, cw, a >= 0 ? "mh-ep-better" : "mh-ep-worse", "a")}
-            {bar(b, x0 + cw + 1, bw, "mh-fast-btc", "b")}
-          </g>;
-        })}
-        <line className="mh-zero" x1={padL} x2={endX} y1={y(0)} y2={y(0)} />
-        <text className="mh-tick" x={padL - 4} y={y(0) + 4} textAnchor="end">0</text>
-        {yearLabels(cols, cx).map(([i, yr]) => <text key={`y${i}`} className="mh-tick" x={cx(i)} y={H - 3} textAnchor="middle">{yr}</text>)}
-      </svg>
-      <Tip tip={he && { x: beside(hov), y: 0, lines: COPY.fast.tip(he) }} W={W} />
-    </div>
-    <div className="mh-keys mh-fast-keys" aria-hidden="true">
-      <span><svg width="18" height="10"><rect className="mh-ep-better" x="0" y="0" width="8" height="10" /><rect className="mh-ep-worse" x="9" y="0" width="8" height="10" /></svg>{COPY.fast.key.alt}</span>
-      <span><svg width="6" height="10" className="mh-fast-btc"><rect x="0" y="0" width="5" height="10" /></svg>{COPY.fast.key.btc}</span>
-    </div>
   </section>;
 }
 

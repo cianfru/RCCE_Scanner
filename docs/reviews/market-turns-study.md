@@ -97,3 +97,7 @@ Typical coin, next 30 days:
 - **BTC near its low with fewer new lows, since 2023:** BTC was higher 30 days later after 7 of 8 (median +5%), the typical coin after 4 of 8. Before 2023, 4 and 3 of 7.
 - **Today:** signs 1 up (14 December) and 3 up (15 December) are both recent. The eight earlier times they came within 15 days of each other, the typical coin rose after 2 and BTC after 4.
 - **Open interest today:** up 2% over 14 days on 20 December, after building up 16% during the fall to 4 December: no flush.
+
+## In the app (24-25 December 2026)
+
+The 4H share and the past cases of sign 1 up were added to the Market tab on 24 December and removed on 25 December at the owner's request: no link to what followed, and a busier chart. The study's code and results stay here.

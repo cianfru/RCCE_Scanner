@@ -3,10 +3,10 @@ import { useLocation, useNavigate } from "react-router-dom";
 import Tabs from "../components/Tabs.jsx";
 import AsOf from "../components/AsOf.jsx";
 import MarketHistoryChart from "../components/MarketHistoryChart.jsx";
-import { Controls, Episodes, FastCases, ForwardTest, Info, OVERLAYS, loadHistory, loadWallets } from "../components/MarketHistorySections.jsx";
+import { Controls, Episodes, ForwardTest, Info, OVERLAYS, loadHistory, loadWallets } from "../components/MarketHistorySections.jsx";
 import CyclesChart from "../components/CyclesChart.jsx";
 import MarketToday from "../components/MarketToday.jsx";
-import { COPY, RANGES, bandOn, breadthContext, fastByDay, fearGreedByDay, fgSplit, inRange, rowsOf, todayValues } from "../utils/marketHistory.js";
+import { COPY, RANGES, bandOn, breadthContext, fearGreedByDay, fgSplit, inRange, rowsOf, todayValues } from "../utils/marketHistory.js";
 import { GROUPS, SCOPES, WCOPY, byDay, firstDay } from "../utils/walletHistory.js";
 import { DCOPY } from "../utils/deriveWallets.js";
 import { stretchByDay } from "../utils/bandStretch.js";
@@ -43,13 +43,12 @@ function joinRows(data, fg, walletDays) {
   const weekly = data?.btc_band_weekly || [];
   const alt = new Map(data?.alt_recent || []);
   const stretch = stretchByDay(data);
-  const fast = fastByDay(data);
   return rowsOf(data).map(r => {
     const b = bandOn(weekly, r.day);
     const wallet = {};
     for (const g of GROUPS) { const w = walletDays[g.key]?.get(r.day); if (w) wallet[g.key] = w; }
     return { ...r, fg: fg.get(r.day) ?? null, bandLo: b?.[0] ?? null, bandHi: b?.[1] ?? null, alt: alt.get(r.day) ?? null, wallet,
-      stretch: stretch.get(r.day) ?? null, fast: fast.get(r.day) ?? null };
+      stretch: stretch.get(r.day) ?? null };
   });
 }
 
@@ -69,7 +68,7 @@ export default function MarketPage({ style }) {
   const [failed, setFailed] = useState(false);
   const [wallets, setWallets] = useState(null);
   const [range, setRange] = useState("1y");
-  const [overlays, setOverlays] = useState(["fast"]);
+  const [overlays, setOverlays] = useState(["fg"]);
   const [scope, setScope] = useState("all");
   const [group, setGroup] = useState("smart");
   const [fanOn, setFanOn] = useState(false);
@@ -167,7 +166,6 @@ export default function MarketPage({ style }) {
           today={today} wallets={walletProp} aria={aria(COPY.panel.uptrend)} />
       : <MarketHistoryChart mode="fear" rows={shown} range={range} today={today} wallets={walletProp} aria={aria(COPY.panel.fg)} />}
     {view === "breadth" && <>
-      <FastCases data={data} />
       <button type="button" className="mh-link mkt-more" aria-expanded={more} aria-controls="mkt-more" onClick={() => setMore(v => !v)}>
         {more ? COPY.less : COPY.more}</button>
       {more && <div id="mkt-more">

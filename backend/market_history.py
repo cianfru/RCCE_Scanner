@@ -33,10 +33,6 @@ SEED_PATH = Path(__file__).resolve().parent / "seeds" / "market_history_seed.jso
 # The share of the same coins stretched above their weekly band (band_stretch.py), rebuilt since 2019 by
 # `python -m backtest.stretch_history build`; the daily update appends from the day after its last.
 STRETCH_SEED_PATH = Path(__file__).resolve().parent / "seeds" / "band_stretch_seed.json"
-# The 4H line (backtest/fast_breadth_history.py): the share of the same coins in uptrend on 4H at each daily close.
-FAST_SEED_PATH = Path(__file__).resolve().parent / "seeds" / "fast_breadth_seed.json"
-FAST_URL = "https://data-api.binance.vision/api/v3/klines?symbol={pair}&interval=4h&limit={limit}"
-FAST_BAR_MS = 4 * 3_600_000
 KLINES_URL = "https://data-api.binance.vision/api/v3/klines?symbol={pair}&interval=1d&limit=1000"
 FNG_URL = "https://api.alternative.me/fng/?limit=0&format=json"
 UPDATE_AFTER_S = 18 * 60         # run 18 minutes after the daily close
@@ -49,8 +45,6 @@ _closes: Dict[int, Dict[str, float]] = {}     # daily closes per coin: live days
 _fan_log: List[list] = []                     # the fan at each new drawer episode's first day, from FAN_LOG_FROM
 _stretch: Dict[int, list] = {}                # live band-stretch rows: [day, coins, at or above the line, median]
 _stretch_seed: Optional[dict] = None
-_fast: Dict[int, list] = {}                   # live 4H rows: [day, coins, share in uptrend on 4H]
-_fast_seed: Optional[dict] = None
 
 # Forward test (docs/reviews/btc-band-breadth-forward-test.md): BTC below its weekly band
 # while the Uptrend share is 55% or more. Only episodes starting after the declaration count.
@@ -92,7 +86,6 @@ def _load() -> dict:
             _closes.update({int(k): v for k, v in saved.get("closes", {}).items()})
             _fan_log = saved.get("fan_log", [])
             _stretch.update({int(r[0]): r for r in saved.get("stretch", [])})
-            _fast.update({int(r[0]): r for r in saved.get("fast", [])})
         except FileNotFoundError:
             pass
         except Exception as exc:
@@ -105,7 +98,7 @@ def _save() -> None:
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps({"days": _live, "fear_greed": {str(k): v for k, v in _fng.items()},
                                "closes": {str(k): v for k, v in _closes.items()}, "fan_log": _fan_log,
-                               "stretch": [_stretch[d] for d in sorted(_stretch)], "fast": [_fast[d] for d in sorted(_fast)]},
+                               "stretch": [_stretch[d] for d in sorted(_stretch)]},
                               separators=(",", ":")))
     os.replace(tmp, path)
 
@@ -134,25 +127,6 @@ def day_rows(klines, days: List[int], window: int, min_bars: int) -> Dict[int, t
         w = {k: v[max(0, i - window):i] for k, v in d.items()}
         r = compute_rcce(w)
         out[day] = (r.get("regime"), round(float(r.get("z_score") or 0.0), 3), float(d["close"][i - 1]))
-    return out
-
-
-def fast_rows(klines, days: List[int], window: int) -> Dict[int, int]:
-    """1 where the coin is in Uptrend or Overheated on 4H at the day's close, else 0, for each requested day that has
-    its last 4-hour candle and 200 candles by then."""
-    from engines.rcce_engine import compute_rcce
-    if klines is None or not len(klines):
-        return {}
-    a = np.asarray([[float(x) for x in r[:6]] for r in klines], dtype=np.float64)
-    at = {int(t): i for i, t in enumerate(a[:, 0])}
-    out = {}
-    for day in days:
-        i = at.get((day + 1) * DAY_MS - FAST_BAR_MS)
-        if i is None or i + 1 < 200:
-            continue
-        w = a[max(0, i + 1 - window):i + 1]
-        r = compute_rcce({k: w[:, c] for c, k in enumerate(("timestamp", "open", "high", "low", "close", "volume"))})
-        out[day] = int(r.get("regime") in ("MARKUP", "BLOWOFF"))
     return out
 
 
@@ -186,61 +160,6 @@ def stretch_rows_all() -> List[list]:
     rows = list(stretch_seed().get("rows", []))
     last = rows[-1][0] if rows else -1
     return rows + [_stretch[d] for d in sorted(_stretch) if d > last]
-
-
-def fast_seed() -> dict:
-    global _fast_seed
-    if _fast_seed is None:
-        try:
-            _fast_seed = json.loads(FAST_SEED_PATH.read_text())
-        except FileNotFoundError:
-            _fast_seed = {"rows": [], "cases": []}
-    return _fast_seed
-
-
-def fast_rows_all() -> List[list]:
-    """The seed's 4H rows [day, coins, share], then the live ones after its last day."""
-    rows = list(fast_seed().get("rows", []))
-    last = rows[-1][0] if rows else -1
-    return rows + [_fast[d] for d in sorted(_fast) if d > last]
-
-
-def fast_cases(sd: dict, fast: Dict[int, float], days: List[list], closes: Dict[int, Dict[str, float]]) -> List[dict]:
-    """Days the market had recovered on 4H while still washed out on 1D, with the typical coin's and BTC's change over
-    the next 30 days. The seed's cases come from the study (docs/reviews/market-turns-study.md); after its last day the
-    same rule reads the page's own two lines. A case younger than 30 days carries its change so far (``age`` in days)."""
-    rule = sd["rule"]
-    slow = {d[0]: _share(d) for d in days}
-    out = [dict(zip(sd["case_columns"], c)) for c in sd["cases"]]
-    end = sd["rows"][-1][0] if sd["rows"] else -1
-    on = lambda t: fast.get(t) is not None and t in slow and fast[t] >= rule["fast"] and slow[t] <= rule["slow"]
-    for t in sorted(d for d in fast if d > end):
-        if on(t) and not on(t - 1) and (not out or t - out[-1]["day"] >= rule["apart"]):
-            out.append({"day": t, "fast": fast[t], "slow": slow[t], "alt30": None, "btc30": None})
-    newest = days[-1][0]
-    for c in out:
-        if c["alt30"] is not None:
-            continue
-        e = min(newest, c["day"] + rule["days"])
-        a, b = closes.get(c["day"]) or {}, closes.get(e) or {}
-        ch = [b[p] / a[p] - 1 for p in a if p != "BTCUSDT" and p in b and a[p] > 0]
-        done = e == c["day"] + rule["days"]
-        alt = round(100 * statistics.median(ch), 1) if len(ch) >= MIN_ALTS and e > c["day"] else None
-        btc = round(100 * (b["BTCUSDT"] / a["BTCUSDT"] - 1), 1) if e > c["day"] and "BTCUSDT" in a and "BTCUSDT" in b else None
-        c.update({"alt30": alt, "btc30": btc} if done else {"age": e - c["day"], "alt_now": alt, "btc_now": btc})
-    return out
-
-
-def fast_view(days: List[list]) -> Optional[dict]:
-    sd = fast_seed()
-    rows = fast_rows_all()
-    if not rows:
-        return None
-    share = {r[0]: r[2] for r in rows}
-    first, last = rows[0][0], rows[-1][0]
-    # Whole percents, one a day from ``first`` (None for a missing day): a few KB instead of a [day, share] list.
-    return {"first": first, "pct": [round(100 * share[d]) if d in share else None for d in range(first, last + 1)],
-            "rule": sd["rule"], "cases": fast_cases(sd, share, days, _closes)}
 
 
 def stretch_on_days(klines, days: List[int]) -> Dict[int, dict]:
@@ -314,8 +233,6 @@ async def update(now: Optional[float] = None) -> int:
     stretch_rows = stretch_rows_all()
     stretch_last = stretch_rows[-1][0] if stretch_rows else yesterday - 1
     stretch_missing = list(range(stretch_last + 1, yesterday + 1))
-    fast = fast_rows_all()
-    fast_missing = list(range(fast[-1][0] + 1, yesterday + 1)) if fast else []
     backfill = {d[0]: d[1] for d in seed["days"] if d[0] > seed["end_day"] - max(HORIZONS) and d[0] not in _closes}
     try:                                             # the band model's marks (band_marks_live.py), once a day
         from hl_persistence import last_band_marks_day
@@ -326,13 +243,11 @@ async def update(now: Optional[float] = None) -> int:
         marks_due = False
     added = 0
     async with aiohttp.ClientSession() as session:
-        if missing or backfill or stretch_missing or marks_due or fast_missing:
+        if missing or backfill or stretch_missing or marks_due:
             sem = asyncio.Semaphore(FETCH_CONCURRENCY)
             per_day: Dict[int, Dict[str, tuple]] = {d: {} for d in missing}
             per_stretch: Dict[int, Dict[str, dict]] = {d: {} for d in stretch_missing}
             filled: Dict[int, Dict[str, float]] = {d: {} for d in backfill}
-            per_fast: Dict[int, List[int]] = {d: [] for d in fast_missing}
-            fast_limit = min(1000, seed["window"] + 6 * (len(fast_missing) + 1))
             per_marks: Dict[str, dict] = {}
 
             async def one(pair):
@@ -344,11 +259,6 @@ async def update(now: Optional[float] = None) -> int:
                         per_day[day][pair] = v
                 for day, c in day_closes(kl, list(backfill), seed["min_bars"]).items():
                     filled[day][pair] = c
-                if fast_missing and kl and len(kl) >= seed["min_bars"]:      # the coins the daily share counts
-                    async with sem:
-                        k4 = await _fetch_json(session, FAST_URL.format(pair=pair, limit=fast_limit))
-                    for day, up in (await asyncio.to_thread(fast_rows, k4, fast_missing, seed["window"])).items():
-                        per_fast[day].append(up)
                 if stretch_missing and kl:
                     for day, v in (await asyncio.to_thread(stretch_on_days, kl, stretch_missing)).items():
                         per_stretch[day][pair] = v
@@ -368,9 +278,6 @@ async def update(now: Optional[float] = None) -> int:
             for day, n in backfill.items():
                 if len(filled[day]) >= 0.9 * n:              # a partial fetch is retried on the next update
                     _closes[day] = filled[day]
-            for day in fast_missing:
-                if len(per_fast[day]) >= seed["min_coins"]:
-                    _fast[day] = [day, len(per_fast[day]), round(sum(per_fast[day]) / len(per_fast[day]), 4)]
             stretch_added = 0
             for day in stretch_missing:
                 import band_stretch
@@ -948,8 +855,6 @@ def view() -> dict:
         "alt_recent": _guarded("alt_recent", lambda: alt_recent(days), []),
         # The share of the coins at or above the band-stretch line each day (band_stretch.py; context, not a signal).
         "stretch": _guarded("stretch", lambda: stretch_view(seed), None),
-        # The share in uptrend on 4H at each daily close, and past recoveries on 4H while 1D was washed out (context).
-        "fast": _guarded("fast", lambda: fast_view(days), None),
     }
     return _view
 

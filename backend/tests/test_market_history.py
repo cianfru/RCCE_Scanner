@@ -23,8 +23,6 @@ class MarketHistoryTests(unittest.TestCase):
         hp._DB_PATH, hp._conn = os.path.join(self.dir, "mh_test.db"), None
         mh._stretch.clear()
         mh._stretch_seed = None
-        mh._fast.clear()
-        mh._fast_seed = None
 
     def tearDown(self):
         self.tmp.stop()
@@ -36,8 +34,6 @@ class MarketHistoryTests(unittest.TestCase):
         mh._closes.clear()
         mh._stretch.clear()
         mh._stretch_seed = None
-        mh._fast.clear()
-        mh._fast_seed = None
 
     def test_aggregate_matches_seed_columns(self):
         row = mh.aggregate(100, {"BTCUSDT": ("MARKUP", 1.0, 50.0), "A": ("MARKUP", 2.0, 1.0),
@@ -141,89 +137,10 @@ class MarketHistoryTests(unittest.TestCase):
             asyncio.run(mh.update(now=(last + 1) * 86_400 + 100))
         self.assertEqual(mh._closes, {})
 
-    def test_update_adds_the_4h_share_once_and_saves_it(self):
-        """One 4H page a coin for the days missing; the next run asks for none."""
-        last = mh._load()["days"][-1][0]
-        asked = []
-        mh._fast_seed = {"rows": [[last, 145, 0.5]], "rule": {"fast": .7, "slow": .25, "apart": 30, "days": 30}, "case_columns": [], "cases": []}
-
-        async def fake_fetch(session, url):
-            if "alternative" in url:
-                return None
-            asked.append("4h" in url)
-            return [["k"]] * 200
-        rows = lambda kl, days, w, m: {d: ("REACC", -1.0, 100.0) for d in days}
-        fast = lambda kl, days, w: {d: int(d % 2) for d in days}
-        with patch.object(mh, "_fetch_json", fake_fetch), patch.object(mh, "day_rows", rows), patch.object(mh, "fast_rows", fast), \
-                patch.object(mh, "stretch_on_days", lambda kl, days: {}), patch.object(mh, "day_closes", lambda kl, days, m: {}):
-            asyncio.run(mh.update(now=(last + 3) * 86_400 + 100))
-            n = len(mh._load()["pairs"])
-            self.assertEqual(sum(asked), n)
-            self.assertEqual([r[0] for r in mh.fast_rows_all()], [last, last + 1, last + 2])
-            self.assertEqual({r[2] for r in mh.fast_rows_all()[1:]}, {0.0, 1.0})
-            asked.clear()
-            asyncio.run(mh.update(now=(last + 3) * 86_400 + 200))
-            self.assertEqual(sum(asked), 0)
-        saved = json.load(open(os.path.join(self.dir, "mh_test_live.json")))
-        self.assertEqual([r[0] for r in saved["fast"]], [last + 1, last + 2])
-
-    def test_fast_rows_reads_only_up_to_the_days_close(self):
-        import numpy as np
-        rnd = np.random.default_rng(4)
-        day0, n = 20000, 700
-        c = 100 * np.exp(np.cumsum(rnd.normal(0, .02, n)))
-        kl = [[day0 * mh.DAY_MS + i * mh.FAST_BAR_MS, c[i], c[i] * 1.01, c[i] * .99, c[i], 5.0] for i in range(n)]
-        days = [day0 + k for k in (20, 60, 90, 110)]
-        full = mh.fast_rows(kl, days, 600)
-        self.assertEqual(sorted(full), days[1:])                    # day 20 has 126 candles: too few
-        for d in days[1:]:
-            self.assertEqual(mh.fast_rows(kl[:(d - day0 + 1) * 6], [d], 600)[d], full[d])
-        self.assertEqual(mh.fast_rows(kl[:91 * 6 - 1], [day0 + 90], 600), {})     # the day's last candle is missing
-        self.assertEqual(mh.fast_rows(None, days, 600), {})
-
-    def test_the_seed_and_its_cases(self):
-        v = mh.view()["fast"]
-        self.assertGreater(len(v["pct"]), 2000)
-        self.assertTrue(all(p is None or 0 <= p <= 100 for p in v["pct"]))
-        rows = mh.fast_rows_all()
-        self.assertEqual((v["first"], v["pct"][-1]), (rows[0][0], round(100 * rows[-1][2])))
-        closed = [c for c in v["cases"] if "age" not in c]
-        self.assertGreaterEqual(len(closed), 22)
-        self.assertEqual(sum(c["alt30"] < 0 for c in closed[:22]), 14)            # the study's counts
-        self.assertEqual(sum(c["alt30"] < 0 for c in closed[:22] if c["day"] >= 19358), 10)
-
     def test_day_closes_needs_min_bars(self):
         kl = [[d * mh.DAY_MS, "0", "0", "0", str(d), "0"] for d in range(100, 110)]
         self.assertEqual(mh.day_closes(kl, [104, 105, 120], 6), {105: 105.0})
         self.assertEqual(mh.day_closes([["k"]], [105], 1), {})
-
-
-class FastCaseTests(unittest.TestCase):
-    RULE = {"fast": .7, "slow": .25, "apart": 30, "days": 30}
-
-    def test_new_cases_follow_the_rule_and_fill_in_after_30_days(self):
-        sd = {"rule": self.RULE, "case_columns": ["day", "fast", "slow", "alt30", "btc30"],
-              "cases": [[900, .8, .1, -5.0, 2.0], [995, .72, .12, None, None]], "rows": [[1000, 145, .5]]}
-        days = [[d, 145, .1 if d != 1050 else .4, 0.0, 0, 0, 0, 100.0] for d in range(890, 1071)]
-        fast = {d: .5 for d in range(890, 1071)}
-        for d in (1010, 1011, 1030, 1050, 1060):                     # 1010: 15 days after 995; 1050: 1D not washed out
-            fast[d] = .75
-        closes = {d: {"BTCUSDT": 100.0 + d - 995, **{f"C{j}": 100.0 - (d - 995) for j in range(25)}} for d in range(995, 1071)}
-        out = mh.fast_cases(sd, fast, days, closes)
-        self.assertEqual([c["day"] for c in out], [900, 995, 1030, 1060])
-        self.assertEqual((out[0]["alt30"], out[1]["alt30"], out[1]["btc30"]), (-5.0, -30.0, 30.0))
-        self.assertNotIn("age", out[1])
-        self.assertEqual(out[2]["alt30"], round(100 * (35 / 65 - 1), 1))
-        self.assertEqual(out[3]["age"], 10)
-        self.assertIsNone(out[3]["alt30"])
-        self.assertLess(out[3]["alt_now"], 0)
-        self.assertGreater(out[3]["btc_now"], 0)
-
-    def test_the_first_day_has_no_change_yet(self):
-        sd = {"rule": self.RULE, "case_columns": ["day", "fast", "slow", "alt30", "btc30"], "cases": [], "rows": [[999, 145, .5]]}
-        days = [[d, 145, .1, 0.0, 0, 0, 0, 100.0] for d in (999, 1000)]
-        out = mh.fast_cases(sd, {999: .5, 1000: .8}, days, {1000: {"BTCUSDT": 1.0}})
-        self.assertEqual((out[0]["age"], out[0]["alt_now"], out[0]["btc_now"]), (0, None, None))
 
 
 class ScoringTests(unittest.TestCase):
