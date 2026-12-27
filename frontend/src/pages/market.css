@@ -30,14 +30,6 @@
 .mh-fan-box{stroke:none;opacity:.85;}
 .mh-legend .mh-swatch rect.mh-fan-box{opacity:.85;}
 
-/* 4H recoveries: the typical coin's bar, BTC's thinner one beside it; hollow while its 30 days are open */
-.mh-fast-btc rect{fill:var(--t-text3);}
-.mh-fast.is-open rect{fill:none;stroke:currentColor;stroke-width:1.25;}
-.mh-fast.is-open .mh-ep-better{color:var(--t-accent);}
-.mh-fast.is-open .mh-ep-worse{color:#cf9185;}
-.mh-fast.is-open .mh-fast-btc{color:var(--t-text3);}
-.mh-keys.mh-fast-keys{flex-direction:row;flex-wrap:wrap;gap:4px 18px;}
-
 /* Mini charts under the main one: a hover box per column, keys and one line saying what a column is */
 .mh-mini-tip{position:relative;}
 .mh-tip{position:absolute;z-index:3;width:192px;box-sizing:border-box;pointer-events:none;display:flex;flex-direction:column;gap:1px;padding:7px 9px;border:1px solid var(--t-border);border-radius:6px;background-color:var(--t-bg);background-image:var(--t-popoverBg);box-shadow:0 8px 24px var(--t-shadow);font:500 11px/1.4 var(--font-geist-mono),monospace;color:var(--t-text2);}

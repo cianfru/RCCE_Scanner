@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   COPY, RANGES, altTicks, bandDistance, bandHead, bandOn, bandShort, breadthContext, btcSide, countWords, dayDate, episodesOf,
   fanGeometry, fanMedian, fanRange, fgSplit, inRange, logTicks, ordinal, percentileOf, popWords, readoutCells, rowsOf, runsMarks,
-  fastByDay, fastCases, missDirection, signedPct, stripCounts, stripScale, todayValues, visibleTexts, visibleWords, wilson,
+  missDirection, signedPct, stripCounts, stripScale, todayValues, visibleTexts, visibleWords, wilson,
 } from './marketHistory.js';
 
 const FORBIDDEN = /\b(will|expect\w*|likely|predict\w*|forecast\w*|probab\w*|odds|target\w*)\b/i;
@@ -60,23 +60,6 @@ function makePayload(over = {}) {
     ...over,
   };
 }
-
-const FAST = { first: 998, pct: [60, null, 79], rule: { fast: 0.7, slow: 0.25, apart: 30, days: 30 }, cases: [
-  { day: 18000, fast: 0.8, slow: 0.1, alt30: 5, btc30: 2 }, { day: 19400, fast: 0.72, slow: 0.2, alt30: -16.3, btc30: 1 },
-  { day: 19500, fast: 0.75, slow: 0.05, alt30: -2, btc30: -3 }, { day: 20801, fast: 0.71, slow: 0.12, alt30: null, btc30: null, age: 9, alt_now: 4.2, btc_now: 2.9 }] };
-
-test('4H recoveries: closed cases counted, the open one named with its change so far', () => {
-  const c = fastCases({ fast: FAST });
-  assert.deepEqual([c.n, c.alt, c.btc, c.late, c.all.length], [3, 2, 1, { n: 2, alt: 2, btc: 1 }, 4]);
-  assert.equal(COPY.fast.count(c), 'coins lower after 2 of 3 · 2 of 2 since 2023');
-  assert.deepEqual(COPY.fast.tip(FAST.cases[1]).slice(1), ['4H 72%, daily 20%', 'typical coin −16.3% in 30 days', 'BTC +1.0%']);
-  assert.deepEqual(COPY.fast.tip(FAST.cases[3]).slice(2), ['day 9 of 30, so far:', 'typical coin +4.2%', 'BTC +2.9%']);
-  assert.deepEqual([...fastByDay({ fast: FAST })], [[998, 0.6], [999, null], [1000, 0.79]]);
-  assert.equal(fastCases({}).n, 0);
-  assert.ok(visibleTexts('breadth', makePayload({ fast: FAST })).includes('4H recovered, daily washed out'));
-  for (const t of [...COPY.pop.fast(c), ...FAST.cases.flatMap(COPY.fast.tip), COPY.fast.count(c), COPY.fast.head]) assert.ok(!FORBIDDEN.test(t), t);
-  assert.ok(countWords(COPY.pop.fast(c).join(' ')) <= 90);
-});
 
 test('rows and ranges', () => {
   const rows = rowsOf(data);
