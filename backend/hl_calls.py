@@ -13,7 +13,7 @@ the per-item weight of an answer add it with ``record_weight`` (fills: +1 per 20
 Shared budget: every Hyperliquid info call in the process draws on one token bucket
 (``budget``), sized below the per-IP limit (HL_WEIGHT_PER_MIN, default 1,000 a minute, burst
 BURST). Consumers that can wait call ``await acquire(consumer, type)`` before the request;
-calls that cannot wait (a page view, market metadata) call ``record`` and are taken from the
+calls that cannot wait (a page view, as "view" or "other"; market metadata) call ``record`` and are taken from the
 bucket at once as "other". Each waiting consumer has a priority and a cap (weight a minute):
 
     scanner     candles for the scan pass                 priority 0, cap 800

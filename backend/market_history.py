@@ -14,6 +14,7 @@ here from the days, the seed's typical-alt paths and the per-coin closes of rece
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import json
 import logging
 import os
@@ -204,6 +205,15 @@ async def _fetch_json(session, url: str):
     return None
 
 
+# The job's calculations get one thread of their own. On the shared pool they held every thread that
+# address lookups need, so each request the server makes to anyone waited for them.
+_heavy = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="market-history")
+
+
+async def _off(fn, *args):
+    return await asyncio.get_running_loop().run_in_executor(_heavy, fn, *args)
+
+
 async def _marks_of(session, pair: str, kl, last_day: int) -> Optional[dict]:
     """The band model's recent marks for one pair (band_marks_live.marks), from the newest page of daily candles and,
     when it is full, the 1,000 days before it. None when they cannot be computed."""
@@ -215,7 +225,7 @@ async def _marks_of(session, pair: str, kl, last_day: int) -> Optional[dict]:
             older = await _fetch_json(session, KLINES_URL.format(pair=pair) + f"&endTime={first - 1}")
             if older:
                 rows = [r for r in older if float(r[0]) < first] + rows
-        return await asyncio.to_thread(band_marks_live.marks, rows, last_day)
+        return await _off(band_marks_live.marks, rows, last_day)
     except Exception as exc:
         logger.debug("Market history: band-model marks for %s skipped (%s)", pair, exc)
         return None
@@ -257,7 +267,7 @@ async def update(now: Optional[float] = None) -> int:
                 async with sem:
                     kl = await _fetch_json(session, KLINES_URL.format(pair=pair))
                 if missing:
-                    rows = await asyncio.to_thread(day_rows, kl, missing, seed["window"], seed["min_bars"])
+                    rows = await _off(day_rows, kl, missing, seed["window"], seed["min_bars"])
                     for day, v in rows.items():
                         per_day[day][pair] = v
                 if whole_due and kl and len(kl) >= seed["min_bars"]:
@@ -265,7 +275,7 @@ async def update(now: Optional[float] = None) -> int:
                 for day, c in day_closes(kl, list(backfill), seed["min_bars"]).items():
                     filled[day][pair] = c
                 if stretch_missing and kl:
-                    for day, v in (await asyncio.to_thread(stretch_on_days, kl, stretch_missing)).items():
+                    for day, v in (await _off(stretch_on_days, kl, stretch_missing)).items():
                         per_stretch[day][pair] = v
                 if marks_due and kl:
                     async with sem:                  # at most FETCH_CONCURRENCY older pages held at once
@@ -285,7 +295,7 @@ async def update(now: Optional[float] = None) -> int:
                     _closes[day] = filled[day]
             if whole_due:
                 try:                                         # never blocks the market rows; a thin run is retried
-                    await asyncio.to_thread(market_stretch.update, per_closes, yesterday)
+                    await _off(market_stretch.update, per_closes, yesterday)
                 except Exception as exc:
                     logger.warning("Market stretch: not built (%s)", exc)
             stretch_added = 0

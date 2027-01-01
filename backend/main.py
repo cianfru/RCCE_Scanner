@@ -3,6 +3,7 @@ RCCE Scanner API
 FastAPI backend for multi-signal crypto scanning
 """
 import asyncio
+import aiohttp
 import logging
 import os
 import time
@@ -192,7 +193,7 @@ async def lifespan(app: FastAPI):
     # threads on a large Railway host); DNS lookups and blocking calls need a few.
     import concurrent.futures
     asyncio.get_running_loop().set_default_executor(
-        concurrent.futures.ThreadPoolExecutor(max_workers=int(os.environ.get("IO_WORKERS", "4")), thread_name_prefix="io"))
+        concurrent.futures.ThreadPoolExecutor(max_workers=int(os.environ.get("IO_WORKERS", "8")), thread_name_prefix="io"))
     # Records stored under tickers Hyperliquid renamed (FTM, MATIC, RNDR) move to the current
     # names before anything reads them; once per store, see ticker_renames.py.
     try:
@@ -1658,12 +1659,16 @@ async def _chart_hourly(symbol: str, limit: int) -> dict:
     The scan's analysis runs on 4h and 1d candles only, so the trend, ribbon and pattern fields are empty."""
     import auction
     import numpy as np
-    from data_fetcher import fetch_ohlcv
+    from data_fetcher import fetch_for_view
     from engines.heatmap_engine import compute_bmsb_series, bmsb_implausible
     from candle_snapshot import consistent_weekly
     try:
-        ohlcv = await auction.hour_candles(symbol)
-    except auction.Busy:
+        ohlcv, weekly_read, daily_read = await asyncio.gather(
+            auction.hour_candles(symbol), fetch_for_view(symbol, "1w", limit=250), fetch_for_view(symbol, "1d"),
+            return_exceptions=True)
+        if isinstance(ohlcv, BaseException):
+            raise ohlcv
+    except (auction.Busy, asyncio.TimeoutError, aiohttp.ClientError):
         raise HTTPException(status_code=503, detail="Busy: try again in a minute", headers={"Retry-After": "30"})
     except auction.NoData as exc:
         raise HTTPException(status_code=404, detail=str(exc))
@@ -1675,7 +1680,10 @@ async def _chart_hourly(symbol: str, limit: int) -> dict:
                "color": "rgba(52,211,153,0.18)" if c[i] >= o[i] else "rgba(248,113,113,0.18)"} for i in range(len(times))]
     band = {"mid": [], "ema": [], "sma": []}
     try:
-        weekly = consistent_weekly(await fetch_ohlcv(symbol, "1w", limit=250), await fetch_ohlcv(symbol, "1d"), "1d")
+        for read in (weekly_read, daily_read):
+            if isinstance(read, BaseException):
+                raise read
+        weekly = consistent_weekly(weekly_read, daily_read, "1d")
         if weekly is not None:
             series = compute_bmsb_series(np.asarray(weekly["close"], dtype=np.float64), np.asarray(weekly["timestamp"], dtype=np.float64))
             if series["mid"] and not bmsb_implausible(series["mid"][-1]["value"], c, ohlcv["timestamp"]):
@@ -1703,7 +1711,7 @@ async def chart_data(
     limit: int = Query(365, ge=50, le=600, description="Number of displayed candles"),
 ):
     """Return OHLCV + BMSB overlay data for charting."""
-    from data_fetcher import fetch_ohlcv, _ohlcv_store, _cache
+    from data_fetcher import fetch_for_view, _ohlcv_store, _cache
     from engines.heatmap_engine import compute_bmsb_series, bmsb_implausible
     from candle_snapshot import consistent_weekly
     from engines.cto_engine import compute_cto_chart, CTO_HISTORY_BARS
@@ -1725,7 +1733,11 @@ async def chart_data(
 
     # More history: 365 for 1d (~1yr), 500 for 4h (~83 days)
     effective_limit = CTO_HISTORY_BARS + 1  # identical CTO warmup to the scanner
-    ohlcv = await fetch_ohlcv(symbol, timeframe, limit=effective_limit)
+    ohlcv, weekly_read = await asyncio.gather(
+        fetch_for_view(symbol, timeframe, limit=effective_limit), fetch_for_view(symbol, "1w", limit=250),
+        return_exceptions=True)
+    if isinstance(ohlcv, BaseException):
+        raise ohlcv
 
     # If cache returned too few candles (e.g. cold-start with sparse data),
     # invalidate both caches and force a full refetch
@@ -1737,7 +1749,7 @@ async def chart_data(
         )
         _ohlcv_store.invalidate(symbol, timeframe)
         _cache.invalidate(symbol, timeframe)
-        ohlcv = await fetch_ohlcv(symbol, timeframe, limit=effective_limit)
+        ohlcv = await fetch_for_view(symbol, timeframe, limit=effective_limit)
 
     if ohlcv is None:
         raise HTTPException(status_code=404, detail=f"No data for {symbol}")
@@ -1795,7 +1807,9 @@ async def chart_data(
     # Compute BMSB series from weekly data
     bmsb = {"mid": [], "ema": [], "sma": []}
     try:
-        weekly = consistent_weekly(await fetch_ohlcv(symbol, "1w", limit=250), ohlcv, timeframe)
+        if isinstance(weekly_read, BaseException):
+            raise weekly_read
+        weekly = consistent_weekly(weekly_read, ohlcv, timeframe)
         if weekly is not None:
             w_close = np.asarray(weekly["close"], dtype=np.float64)
             w_ts = np.asarray(weekly["timestamp"], dtype=np.float64)
