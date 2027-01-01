@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Market stretch draft</title>
+<meta name="claude:search" content="A draft market-structure page for a crypto scanner. It shows how far the typical coin is stretched from its own trend, which of four stages the market is in, every coin as a dot, and the average coin with its trend line. Drag through time or pick a coin to compare it with the market. Dark page with mint, amber, red and blue.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@500;600&display=swap">
+<style>
+:root{--bg:#05070b;--ink:#f3f6f6;--sub:#a4adb2;--dim:#87929a;--line:#1c2328;--s0:#97fce4;--s1:#f2b056;--s2:#f28484;--s3:#86bdf7;--pick:#fff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,sans-serif;color-scheme:dark;overflow-x:clip}
+main{max-width:1000px;margin:auto;padding:20px max(16px,4vw) 56px}
+header p{margin:0;color:var(--dim);font-size:13px}
+h1{font-size:clamp(38px,9.5vw,60px);line-height:1.02;letter-spacing:-.03em;margin:18px 0 8px;font-weight:600}
+#sum{margin:0;color:var(--sub);font-size:17px;max-width:46ch}
+#sum b,#cmp b{color:var(--ink);font:600 1em "Geist Mono",monospace}
+#stages{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:22px 0 0;padding:0;list-style:none;font-size:13.5px;line-height:1.25;color:var(--dim)}
+#stages li{border-top:3px solid color-mix(in srgb,var(--c) 38%,transparent);padding-top:8px}
+#stages li.on{border-color:var(--c);color:var(--ink);font-weight:600}
+svg:focus{outline:none}
+.key{display:flex;gap:16px;font-size:14px;color:var(--sub)}.key span::before{content:'';display:inline-block;width:16px;height:2.5px;margin-right:7px;vertical-align:middle;background:var(--k)}
+section{margin-top:40px}
+h2{font-size:19px;line-height:1.25;margin:0;font-weight:600}
+.head{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;justify-content:space-between;margin-bottom:8px}
+.note{margin:4px 0 0;color:var(--sub);font-size:14.5px;max-width:64ch}
+.tabs{display:flex;gap:4px}
+.tabs button{all:unset;cursor:pointer;min-height:44px;padding:0 10px;display:flex;align-items:center;color:var(--dim);font-size:14px;box-shadow:inset 0 0 0 transparent}
+.tabs button[aria-pressed=true]{color:var(--s0);box-shadow:inset 0 -2px 0 var(--s0)}
+button:focus-visible,select:focus-visible,svg:focus-visible:focus{outline:2px solid var(--s0);outline-offset:2px}
+svg{display:block;width:100%;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+text{font:500 12px "Geist Mono",monospace;fill:var(--dim)}text.w{font:500 13px Geist,sans-serif;fill:var(--sub)}text.i{fill:var(--ink);font-weight:600}
+select{appearance:none;background:transparent;color:var(--ink);border:0;border-bottom:1px solid var(--dim);border-radius:0;font:500 16px Geist,sans-serif;min-height:44px;padding:0 26px 0 2px;cursor:pointer;background:linear-gradient(45deg,transparent 50%,var(--sub) 50%) calc(100% - 12px) 19px/6px 6px no-repeat,linear-gradient(-45deg,transparent 50%,var(--sub) 50%) calc(100% - 6px) 19px/6px 6px no-repeat}
+select option{background:#0d1216}
+.bar{position:sticky;top:0;z-index:2;background:var(--bg);display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:20px;border-bottom:1px solid var(--line)}
+#day{display:flex;align-items:center;font:500 14px "Geist Mono",monospace;color:var(--sub);white-space:nowrap}
+#day button{all:unset;cursor:pointer;min-height:44px;padding-left:12px;color:var(--s0);font:500 14px Geist,sans-serif}
+#cmp{min-height:3em;margin:10px 0 0;color:var(--sub);font-size:15.5px}
+.facts{display:flex;flex-wrap:wrap;gap:6px 34px;margin:12px 0 0;color:var(--sub);font-size:14.5px}.facts b{font:600 24px "Geist Mono",monospace;color:var(--ink);display:block;line-height:1.2}
+details{margin-top:44px;border-top:1px solid var(--line);color:var(--sub);font-size:15px}summary{cursor:pointer;min-height:48px;display:flex;align-items:center;color:var(--ink);font-weight:500}details p{max-width:68ch;margin:0 0 12px}
+#err{color:var(--s2)}
+</style></head><body><main>
+<header><p>Draft for Reflex. Real prices to 31 December 2026.</p>
+<h1 id="stage">Selling easing</h1><p id="sum">Loading the market…</p>
+<ol id="stages"></ol></header>
+<div class="bar"><label><span hidden>Compare a coin</span><select id="coin" aria-label="Compare a coin"><option value="">Compare a coin</option></select></label><span id="day"></span></div>
+<p id="cmp"></p>
+<section style="margin-top:18px"><div class="head"><h2>Every coin that day</h2></div><svg id="dots" height="230" role="img" aria-label="Every coin by its stretch score"></svg></section>
+<section><div class="head"><h2>The typical coin through time</h2><div class="tabs" id="range"></div></div><svg id="time" height="250" tabindex="0" role="img" aria-label="The typical coin's score by day"></svg><p class="note">Drag along it to go back in time. Everything on the page follows.</p></section>
+<section><div class="head"><h2 id="t3">The average coin and its trend line</h2><div class="key"><span style="--k:var(--ink)">price</span><span style="--k:var(--s0)">trend line</span><span style="--k:var(--s1)">gap</span></div></div><svg id="trend" height="270" role="img" aria-label="Price and its 300-day trend line"></svg><div class="facts" id="facts"></div></section>
+<details><summary>How to read this</summary>
+<p><b>Score.</b> For each coin: how far its price is from the straight line that best fits its last 300 days, compared with how far it usually is. 0 is usual. The typical coin is the one in the middle.</p>
+<p><b>Stages.</b> Above or below usual, and growing or easing. A stage turns when the score moves 0.75 back from its furthest point.</p>
+<p><b>What the stages did.</b> Since May 2021 the score returned to usual before reaching a new extreme after 13 of 14 easings and 10 of 11 fadings. In made-up series that swing about the same way, it does so 75% of the time.</p>
+<p><b>What prices did.</b> Less clear. From an easing to the day the score was usual again, the typical coin was lower in 5 of 10 cases since mid-2022, because the trend line had come down to meet it. From a fading it was lower in 8 of 10. These counts were made after the fact: context, not a signal.</p>
+<p><b>Average coin.</b> The average daily move of all coins, with the largest and smallest 5% trimmed, chained into one price. Today's coin list, so coins that died are missing.</p></details>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i),NAMES=['Rally building','Rally fading','Selling off','Selling easing'],VAR=['--s0','--s1','--s2','--s3'],W300=300;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`),MON='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+const sg=(v,d=1)=>{const r=Math.abs(v).toFixed(d);return +r===0?r:(v<0?'−':'+')+r},date=i=>{const d=new Date((M.from_+i)*864e5);return `${d.getUTCDate()} ${MON[d.getUTCMonth()]} ${d.getUTCFullYear()}`};
+let M,C=[],by=new Map(),i=0,pick='',span=365,raf=0;
+const go=()=>{raf||=requestAnimationFrame(()=>{raf=0;draw()})};
+const zOf=(c,k)=>{const v=c.z[k-c.zs];return v===undefined||v===''?null:v/10};
+function fit(y){const n=y.length,m=(n-1)/2;let a=0,b=0,c=0;for(const v of y)a+=v;a/=n;for(let k=0;k<n;k++){b+=(k-m)*(y[k]-a);c+=(k-m)**2}b/=c;return[a-b*m,b]}
+function head(){
+  const s=+M.stage[i],z=M.z[i]/100;let d=1;while(d<=i&&+M.stage[i-d]===s)d++;
+  $('stage').textContent=NAMES[s];
+  $('sum').innerHTML=`The typical coin scores <b>${sg(z)}</b>: stretched ${z<0?'below':'above'} its own trend, ${s===1||s===3?'less than before':'and still near its furthest'}. Day ${d}${d>i?'+':''} of this stage.`;
+  $('stages').innerHTML=NAMES.map((n,k)=>`<li style="--c:var(${VAR[k]})" class="${k===s?'on':''}"${k===s?' aria-current="true"':''}>${n}</li>`).join('');
+  $('day').innerHTML=`${date(i)}${i<M.z.length-1?'<button id="now">Latest</button>':''}`;const b=$('now');if(b)b.onclick=()=>{i=M.z.length-1;go()};
+}
+function compare(all){
+  const c=by.get(pick),z=c&&zOf(c,i);if(!pick){$('cmp').textContent='Tap a dot, or choose a coin above, to see it against the rest.';return}
+  if(z===null){$('cmp').textContent=`${pick} has too little history on this day.`;return}
+  const t=M.z[i]/100,lo=all.filter(x=>x.z<z).length,hi=all.filter(x=>x.z>z).length,n=all.length-1,df=z-t,up=df>=0;
+  $('cmp').innerHTML=`<b>${esc(pick)} ${sg(z)}</b>, ${Math.abs(df)<.05?'the same as':`<b>${Math.abs(df).toFixed(1)}</b> ${up?'above':'below'}`} the typical coin. ${up?'Higher':'Lower'} than ${Math.round(100*(up?lo:hi)/n)}% of coins.`;
+}
+let spots=[];
+function dots(all){
+  const s=$('dots'),w=s.clientWidth,H=230,x=v=>12+(Math.max(-4.4,Math.min(4.4,v))+4.5)/9*(w-24),step=w<560?.2:.15,base=H-44,bin={};
+  const px=(w-24)/9*step,r=Math.max(2.3,Math.min(5,px/2-.4));spots=[];
+  for(const o of [...all].sort((a,b)=>a.z-b.z)){const k=Math.round(o.z/step);(bin[k]||=[]).push(o)}
+  const most=Math.max(1,...Object.values(bin).map(b=>b.length)),dy=Math.min(r*2+.9,(base-34)/most);
+  for(const k in bin)bin[k].sort((a,b)=>(b.c===pick)-(a.c===pick)).forEach((o,j)=>spots.push({c:o.c,x:x(k*step),y:base-r-1-j*dy}));
+  const t=M.z[i]/100,tx=x(t),col=`var(${VAR[+M.stage[i]]})`,p=spots.find(o=>o.c===pick),left=tx>w*.5;
+  s.innerHTML=[-4,-2,0,2,4].map(v=>`<line x1="${x(v)}" x2="${x(v)}" y1="26" y2="${base}" stroke="var(--line)"/><text x="${x(v)}" y="${base+17}" text-anchor="middle">${v?sg(v,0):0}</text>`).join('')
+   +`<text class="w" x="12" y="${H-6}">stretched below</text><text class="w" x="${x(0)}" y="${H-6}" text-anchor="middle">usual</text><text class="w" x="${w-12}" y="${H-6}" text-anchor="end">stretched above</text>`
+   +spots.map(o=>o.c===pick?'':`<circle cx="${o.x.toFixed(1)}" cy="${o.y.toFixed(1)}" r="${r}" fill="${col}" opacity="${p?.45:.8}"/>`).join('')
+   +`<line x1="${tx}" x2="${tx}" y1="20" y2="${base}" stroke="var(--ink)" stroke-width="1.5"/><text class="w i" x="${tx+(left?-6:6)}" y="15" text-anchor="${left?'end':'start'}">typical coin</text>`
+   +(p?`<circle cx="${p.x}" cy="${p.y}" r="${r+2.5}" fill="var(--pick)" stroke="var(--bg)" stroke-width="1.5"/>`+(()=>{const e=p.x>w-70;return `<text class="w i" x="${p.x+(e?-10:10)}" y="${base-Math.min(most*dy+10,base-44)}" text-anchor="${e?'end':'start'}">${esc(pick)}</text><line x1="${p.x}" x2="${p.x}" y1="${base-Math.min(most*dy+20,base-34)}" y2="${p.y-r-3}" stroke="var(--pick)"/>`})():'');
+}
+let tx0=0,tx1=1,tl=0,tw=1;
+function time(){
+  const s=$('time'),w=s.clientWidth,H=250,n=M.z.length,b=n-1,a=Math.max(0,b-span+1),L=8,R=34,y=v=>16+(3.6-Math.max(-4,Math.min(3.6,v)))/7.6*(H-44),x=k=>L+(k-a)/(b-a)*(w-L-R);tx0=a;tx1=b;tl=L;tw=w-L-R;
+  let out=[-2,0,2].map(v=>`<line x1="${L}" x2="${w-R}" y1="${y(v)}" y2="${y(v)}" stroke="${v?'var(--line)':'var(--dim)'}"/><text x="${w-R+6}" y="${y(v)+4}">${v?sg(v,0):0}</text>`).join('');
+  for(let k=a;k<b;){let e=k;while(e<b&&M.stage[e+1]===M.stage[k])e++;const q=Math.min(b,e+1),z=[];for(let j=k;j<=q;j++)z.push(`${x(j).toFixed(1)},${y(M.z[j]/100).toFixed(1)}`);
+    const c=`var(${VAR[+M.stage[k]]})`;out+=`<path d="M${x(k).toFixed(1)},${y(0)}L${z.join('L')}L${x(q).toFixed(1)},${y(0)}Z" fill="${c}" opacity=".3"/><path d="M${z.join('L')}" fill="none" stroke="${c}" stroke-width="2"/>`;k=e+1}
+  const c=by.get(pick);if(c){let d='',pen=0;for(let k=a;k<=b;k++){const v=zOf(c,k);if(v===null){pen=0;continue}d+=`${pen?'L':'M'}${x(k).toFixed(1)},${y(v).toFixed(1)}`;pen=1}out+=`<path d="${d}" fill="none" stroke="var(--pick)" stroke-width="1.5" opacity=".9"/>`}
+  const every=span<200?1:span<400?2:span<800?4:6;let lx=-99;for(let k=a;k<=b;k++){const d=new Date((M.from_+k)*864e5);if(d.getUTCDate()===1&&d.getUTCMonth()%every===0&&x(k)-lx>44&&x(k)>20&&x(k)<w-R-14){lx=x(k);out+=`<text x="${lx}" y="${H-6}" text-anchor="middle">${d.getUTCMonth()?MON[d.getUTCMonth()]:d.getUTCFullYear()}</text>`}}
+  const k=Math.max(a,i);out+=`<line x1="${x(k)}" x2="${x(k)}" y1="10" y2="${H-26}" stroke="var(--ink)" stroke-dasharray="3 3"/><circle cx="${x(k)}" cy="${y(M.z[k]/100)}" r="5.5" fill="var(${VAR[+M.stage[k]]})" stroke="var(--bg)" stroke-width="2"/>`;
+  s.innerHTML=out;
+}
+function trend(){
+  const s=$('trend'),w=s.clientWidth,H=270,c=by.get(pick),e=i+W300,L=8,R=46;let p;
+  if(c){if(e-c.ps<W300-1){$('t3').textContent=`${pick} and its trend line`;s.innerHTML=`<text class="w" x="8" y="40">${esc(pick)} has less than 300 days of prices here.</text>`;facts();return}p=[];for(let k=e-W300+1;k<=e;k++)p.push(c.p[k-c.ps]/200)}
+  else p=M.ix.slice(e-W300+1,e+1).map(v=>v/1000);
+  $('t3').textContent=`${pick||'The average coin'} and its trend line`;
+  const[a0,b0]=fit(p),ln=k=>a0+b0*k,q=p.map(v=>v-p[0]),l0=ln(0)-p[0],l1=ln(W300-1)-p[0],lo=Math.min(...q,l0,l1),hi=Math.max(...q,l0,l1),y=v=>18+(hi-v)/(hi-lo||1)*(H-60),x=k=>L+k/(W300-1)*(w-L-R),gap=Math.exp(q[W300-1]-l1)-1,t=[-90,-80,-60,-40,-20,0,25,50,100,200,400,900].filter(v=>{const u=Math.log(1+v/100);return u>=lo&&u<=hi});
+  let out='',ly=-99;for(const v of t.reverse()){const yy=y(Math.log(1+v/100));if(yy-ly<24)continue;ly=yy;out+=`<line x1="${L}" x2="${w-R}" y1="${yy}" y2="${yy}" stroke="var(--line)"/><text x="${w-R+6}" y="${yy+4}">${v?sg(v,0)+'%':'0%'}</text>`}
+  let lx=-99;for(let k=0;k<W300;k++){const d=new Date((M.from_+i-W300+1+k)*864e5);if(d.getUTCDate()===1&&d.getUTCMonth()%2===0&&x(k)-lx>50&&x(k)>18&&x(k)<w-R-8){lx=x(k);out+=`<text x="${lx}" y="${H-8}" text-anchor="middle">${MON[d.getUTCMonth()]}</text>`}}
+  const X=x(W300-1),ym=(y(l1)+y(q[W300-1]))/2;
+  out+=`<path d="M${q.map((v,k)=>`${x(k).toFixed(1)},${y(v).toFixed(1)}`).join('L')}" fill="none" stroke="var(--ink)" stroke-width="1.8"/><line x1="${x(0)}" y1="${y(l0)}" x2="${X}" y2="${y(l1)}" stroke="var(--s0)" stroke-width="2.6"/><line x1="${X}" x2="${X}" y1="${y(l1)}" y2="${y(q[W300-1])}" stroke="var(--s1)" stroke-width="3"/>`;
+  out+=`<g paint-order="stroke" stroke="var(--bg)" stroke-width="5" stroke-linejoin="round"><text class="w i" style="fill:var(--s1)" x="${X-9}" y="${ym+5}" text-anchor="end">${sg(gap*100,0)}%</text></g>`;
+  s.innerHTML=out;facts(gap);
+}
+function facts(gap){$('facts').innerHTML=`<span><b>${M.below[i]}%</b>of coins below their trend line</span><span><b>${M.up[i]}%</b>of trend lines pointing up</span>`}
+function draw(){const all=[];for(const c of C){const z=zOf(c,i);if(z!==null)all.push({c:c.c,z})}head();compare(all);if(all.length)dots(all);time();trend()}
+function ui(){
+  $('range').innerHTML=[['6M',182],['1Y',365],['3Y',1096]].map(([n,d])=>`<button data-d="${d}" aria-pressed="${d===span}">${n}</button>`).join('');
+  $('range').onclick=e=>{const d=e.target.dataset.d;if(!d)return;span=+d;i=Math.max(i,M.z.length-span);ui();go()};
+}
+const move=e=>{const r=$('time').getBoundingClientRect(),f=(e.clientX-r.left-tl)/tw;i=Math.max(tx0,Math.min(tx1,Math.round(tx0+f*(tx1-tx0))));go()};
+let down=false;$('time').addEventListener('pointerdown',e=>{down=true;$('time').setPointerCapture(e.pointerId);move(e)});
+$('time').addEventListener('pointermove',e=>{if(down)move(e)});for(const t of['pointerup','pointercancel'])$('time').addEventListener(t,()=>{down=false});
+$('time').addEventListener('keydown',e=>{const d={ArrowLeft:-1,ArrowRight:1,PageUp:-30,PageDown:30}[e.key];if(!d)return;e.preventDefault();i=Math.max(tx0,Math.min(tx1,i+d));go()});
+$('dots').addEventListener('click',e=>{const r=$('dots').getBoundingClientRect(),X=e.clientX-r.left,Y=e.clientY-r.top;let b=null,m=26**2;for(const o of spots){const d=(o.x-X)**2+(o.y-Y)**2;if(d<m){m=d;b=o}}pick=b&&b.c!==pick?b.c:'';$('coin').value=pick;go()});
+$('coin').addEventListener('change',()=>{pick=$('coin').value;go()});
+(async()=>{try{
+  const j=async f=>{const r=await fetch(f);if(!r.ok)throw new Error(f);return r.json()};
+  M=await j('market.json');i=M.z.length-1;ui();draw();const sizes=new ResizeObserver(go);sizes.observe($('time'));
+  $('cmp').textContent='Loading every coin…';
+  C=(await j('coins.json')).map(([c,zs,z,ps,p0,d])=>{let v=p0;return{c,zs,z:z.split(',').map(x=>x===''?'':+x),ps,p:[p0,...d.split(',').map(x=>v+=+x)]}});
+  by=new Map(C.map(c=>[c.c,c]));$('coin').insertAdjacentHTML('beforeend',C.map(c=>`<option>${esc(c.c)}</option>`).join(''));draw();
+}catch(e){$('sum').textContent='The data did not load. Reload the page to try again.';$('sum').id='err'}})();
+}
+</script></body></html>
