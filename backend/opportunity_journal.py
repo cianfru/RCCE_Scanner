@@ -2,11 +2,53 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import sqlite3
+import threading
+import time
 from pathlib import Path
 
 from opportunities import meaningful_transition
+
+logger = logging.getLogger(__name__)
+
+PRUNE_CHUNK = 20                 # rows per transaction: a write from the scan waits for one chunk at most
+PRUNE_PAUSE_S = 0.15             # between transactions, longer than SQLite's retry interval, so the scan gets its turn
+
+
+def prune(path, cutoff: float) -> int:
+    """Delete snapshots and transitions older than ``cutoff``; returns the rows deleted. Runs in a thread on a
+    connection of its own. Old snapshots are found in the primary key's index (about 10 MB), not in the table:
+    with its payloads the table is over 2 GB, and a DELETE by candle read all of it."""
+    conn = sqlite3.connect(path)
+    try:
+        conn.execute("PRAGMA busy_timeout=30000")
+        conn.execute("PRAGMA synchronous=NORMAL")
+        old = [r[0] for r in conn.execute(
+            "SELECT rowid FROM snapshots INDEXED BY sqlite_autoindex_snapshots_1 WHERE candle < ?", (cutoff,))]
+        gone = 0
+
+        def delete(table, ids):
+            nonlocal gone
+            marks = ",".join("?" * len(ids))
+            # Read the rows before taking the write lock: the disk is slow, and the scan waits for the lock.
+            for _ in conn.execute(f"SELECT payload FROM {table} WHERE rowid IN ({marks})", ids):
+                pass
+            with conn:
+                conn.execute(f"DELETE FROM {table} WHERE rowid IN ({marks})", ids)
+            gone += len(ids)
+            time.sleep(PRUNE_PAUSE_S)
+        for k in range(0, len(old), PRUNE_CHUNK):
+            delete("snapshots", old[k:k + PRUNE_CHUNK])
+        while True:                    # transitions are appended in time order: stop at the first recent one
+            ids = [i for i, at in conn.execute("SELECT id, observed_at FROM transitions ORDER BY id LIMIT ?",
+                                               (PRUNE_CHUNK,)) if at < cutoff]
+            if not ids:
+                return gone
+            delete("transitions", ids)
+    finally:
+        conn.close()
 
 
 class OpportunityJournal:
@@ -14,6 +56,8 @@ class OpportunityJournal:
         root = Path(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH") or Path(__file__).parent / "data")
         path = Path(path or os.environ.get("OPPORTUNITY_DB_PATH", str(root / "opportunities.db")))
         path.parent.mkdir(parents=True, exist_ok=True)
+        self.path = path
+        self.pruning = None           # the thread deleting old rows, once started
         self.db = sqlite3.connect(path)
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")
@@ -62,15 +106,21 @@ class OpportunityJournal:
                     (as_of, symbol, tf, opportunity["id"], opportunity["status"], payload))
         if self.retention_days and as_of - self.last_prune >= 86400:
             cutoff = as_of - self.retention_days * 86400
-            with self.db:
-                self.db.execute("DELETE FROM snapshots WHERE candle < ?", (cutoff,))
-                self.db.execute("DELETE FROM transitions WHERE observed_at < ?", (cutoff,))
             self.last_prune = as_of
+            self.pruning = threading.Thread(target=self._prune, args=(cutoff,), name="journal-prune", daemon=True)
+            self.pruning.start()
             # Rows carry their latest candle, so a week of candles is enough to skip re-encoding;
             # keeping all 90 days grew this set by ~1,500 tuples a day of uptime.
             recent = max(cutoff, as_of - 7 * 86400)
             self._snapshot_seen = {k for k in self._snapshot_seen if (k[2] or 0) >= recent}
         return changed
+
+    def _prune(self, cutoff):
+        try:
+            started = time.time()
+            logger.info("Opportunity journal: %d old rows deleted in %.0fs", prune(self.path, cutoff), time.time() - started)
+        except Exception:
+            logger.warning("Opportunity journal: old rows not deleted", exc_info=True)
 
     def recent(self, limit=100):
         return [dict(r) for r in self.db.execute("SELECT * FROM transitions ORDER BY id DESC LIMIT ?", (min(500, max(1, limit)),))]

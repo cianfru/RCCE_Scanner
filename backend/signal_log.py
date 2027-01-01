@@ -726,17 +726,20 @@ class SignalLog:
 
         Logic: for each (symbol, tf), find the most recent signal-change
         event (where prev_signal != signal) — that timestamp is when the
-        currently-active label first appeared.
+        currently-active label first appeared. Each market's events are walked back from the
+        latest in the (symbol, timeframe, timestamp) index; reading the whole table added about
+        40 s to every start.
         """
         db = self._ensure_db()
         cursor = await db.execute(
             """
-            SELECT symbol, timeframe, signal, timestamp
-            FROM signal_events e
-            WHERE id = (
-                SELECT MAX(id) FROM signal_events
-                WHERE symbol = e.symbol AND timeframe = e.timeframe
+            SELECT e.symbol, e.timeframe, e.signal, e.timestamp
+            FROM (SELECT DISTINCT symbol, timeframe FROM signal_events) p
+            JOIN signal_events e ON e.id = (
+                SELECT id FROM signal_events
+                WHERE symbol = p.symbol AND timeframe = p.timeframe
                   AND (prev_signal IS NULL OR prev_signal != signal)
+                ORDER BY timestamp DESC, id DESC LIMIT 1
             )
             """
         )
