@@ -4537,9 +4537,9 @@ async def cohorts_history(dimension: str = Query(..., pattern="^(equity|pnl)$"),
     sym = _normalize_coin(symbol) if symbol else None
     since = time.time() - days * 86400
     if cohort is None:
-        return {"dimension": dimension, "symbol": sym, "cohorts": cohort_store().history_all(dimension, sym, since)}
+        return {"dimension": dimension, "symbol": sym, "cohorts": await asyncio.to_thread(cohort_store().history_all, dimension, sym, since)}
     return {"dimension": dimension, "cohort": cohort, "symbol": sym,
-            "points": cohort_store().history(dimension, cohort, sym, since)}
+            "points": await asyncio.to_thread(cohort_store().history, dimension, cohort, sym, since)}
 
 
 @app.get("/api/cohorts/divergence")

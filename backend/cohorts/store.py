@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import threading
 import time
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
@@ -112,9 +113,8 @@ class Store:
         self.path = path or default_path()
         if os.path.dirname(self.path):
             os.makedirs(os.path.dirname(self.path), exist_ok=True)
-        self.db = sqlite3.connect(self.path, check_same_thread=False)
+        self._local = threading.local()
         self.db.execute("PRAGMA journal_mode=WAL")
-        self.db.execute("PRAGMA synchronous=NORMAL")
         self.db.executescript(_SCHEMA)
         cols = {r[1] for r in self.db.execute("PRAGMA table_info(wallets)")}
         if "pinned" not in cols:              # databases created before HyperLens was fed by the sweep
@@ -122,6 +122,17 @@ class Store:
         if "streak" not in cols:              # before the adaptive cadence: start everyone settled (60 min)
             self.db.execute(f"ALTER TABLE wallets ADD COLUMN streak INTEGER NOT NULL DEFAULT {SETTLED_STREAK}")
         self.db.commit()
+
+    @property
+    def db(self) -> sqlite3.Connection:
+        """This thread's own connection. One shared by every thread serves one of them at a time, so a
+        slow read or write in a worker thread stopped the event loop at its next query."""
+        conn = getattr(self._local, "conn", None)
+        if conn is None:
+            conn = sqlite3.connect(self.path, check_same_thread=False, timeout=30)
+            conn.execute("PRAGMA synchronous=NORMAL")
+            self._local.conn = conn
+        return conn
 
     # --- registry -----------------------------------------------------------------
     def update_registry(self, rows: Iterable[Tuple[str, float, Optional[float]]], now: float) -> int:

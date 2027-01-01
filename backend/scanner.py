@@ -907,11 +907,13 @@ def update_opportunities(results_by_tf, scan_cache):
             scan_cache.opportunity_states[key] = opportunity
             row["opportunity_persisted"] = False
             try:
-                if journal and journal.record(row, opportunity, as_of=as_of):
+                if journal and journal.record(row, opportunity, as_of=as_of, later=True):
                     events.append({"symbol": row["symbol"], "timeframe": row["timeframe"], **opportunity})
                 row["opportunity_persisted"] = journal is not None
             except Exception:
                 logger.exception("Opportunity journal write failed for %s", row["symbol"])
+    if journal:
+        journal.write_later()
     scan_cache.opportunity_events = events
 
 

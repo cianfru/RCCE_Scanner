@@ -1,6 +1,7 @@
 """Versioned decision snapshots and deduplicated opportunity transitions."""
 from __future__ import annotations
 
+import concurrent.futures
 import json
 import logging
 import os
@@ -68,6 +69,8 @@ class OpportunityJournal:
         # synthesis pass records every row every minute, and most do not change.
         self._state_payload = {}      # (symbol, tf) -> last stored state payload
         self._snapshot_seen = set()   # (symbol, tf, candle, version) already inserted
+        self._pending = []            # ((symbol, tf), snapshot key, [(sql, args)]) kept for write_later()
+        self._writer = None
         self.db.executescript("""
           CREATE TABLE IF NOT EXISTS snapshots (
             symbol TEXT, timeframe TEXT, candle REAL, version TEXT, payload TEXT,
@@ -81,7 +84,8 @@ class OpportunityJournal:
         row = self.db.execute("SELECT payload FROM states WHERE symbol=? AND timeframe=?", (symbol, timeframe)).fetchone()
         return json.loads(row[0]) if row else None
 
-    def record(self, row, opportunity, *, as_of):
+    def record(self, row, opportunity, *, as_of, later=False):
+        """later: keep the rows for write_later() instead of writing them now."""
         symbol, tf = row["symbol"], row["timeframe"]
         key = (symbol, tf)
         stored = self._state_payload.get(key)
@@ -93,17 +97,23 @@ class OpportunityJournal:
         new_snapshot = snap not in self._snapshot_seen
         if not new_snapshot and payload == stored and not changed:
             return False   # nothing new since the last pass: same candle, same state
-        with self.db:
-            # First observation of each candle is immutable: replay never sees later corrections/context.
-            if new_snapshot:
-                self.db.execute("INSERT OR IGNORE INTO snapshots VALUES (?,?,?,?,?)", (*snap, encode(row)))
-                self._snapshot_seen.add(snap)
-            if payload != stored:
-                self.db.execute("INSERT OR REPLACE INTO states VALUES (?,?,?)", (symbol, tf, payload))
-                self._state_payload[key] = payload
-            if changed:
-                self.db.execute("INSERT INTO transitions(observed_at,symbol,timeframe,opportunity_id,status,payload) VALUES (?,?,?,?,?,?)",
-                    (as_of, symbol, tf, opportunity["id"], opportunity["status"], payload))
+        writes = []
+        # First observation of each candle is immutable: replay never sees later corrections/context.
+        if new_snapshot:
+            writes.append(("INSERT OR IGNORE INTO snapshots VALUES (?,?,?,?,?)", (*snap, encode(row))))
+        if payload != stored:
+            writes.append(("INSERT OR REPLACE INTO states VALUES (?,?,?)", (symbol, tf, payload)))
+        if changed:
+            writes.append(("INSERT INTO transitions(observed_at,symbol,timeframe,opportunity_id,status,payload) VALUES (?,?,?,?,?,?)",
+                           (as_of, symbol, tf, opportunity["id"], opportunity["status"], payload)))
+        if later:
+            self._pending.append((key, snap, writes))
+        else:
+            with self.db:
+                for sql, args in writes:
+                    self.db.execute(sql, args)
+        self._snapshot_seen.add(snap)
+        self._state_payload[key] = payload
         if self.retention_days and as_of - self.last_prune >= 86400:
             cutoff = as_of - self.retention_days * 86400
             self.last_prune = as_of
@@ -114,6 +124,34 @@ class OpportunityJournal:
             recent = max(cutoff, as_of - 7 * 86400)
             self._snapshot_seen = {k for k in self._snapshot_seen if (k[2] or 0) >= recent}
         return changed
+
+    def write_later(self):
+        """Write the kept rows in one transaction, in the journal's own thread and connection: at a 4h
+        close every market has a new row, and one commit each on the event loop stopped it for seconds.
+        Returns the future, or None with nothing to write. Rows that could not be written are forgotten,
+        so the next pass records them again."""
+        batch, self._pending = self._pending, []
+        if not batch:
+            return None
+        if self._writer is None:
+            self._writer = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="journal")
+        return self._writer.submit(self._write, batch)
+
+    def _write(self, batch):
+        try:
+            conn = sqlite3.connect(self.path, timeout=30)
+            try:
+                with conn:
+                    for _, _, writes in batch:
+                        for sql, args in writes:
+                            conn.execute(sql, args)
+            finally:
+                conn.close()
+        except Exception:
+            logger.exception("Opportunity journal: %d rows not written", len(batch))
+            for key, snap, _ in batch:
+                self._snapshot_seen.discard(snap)
+                self._state_payload.pop(key, None)
 
     def _prune(self, cutoff):
         try:
@@ -126,4 +164,6 @@ class OpportunityJournal:
         return [dict(r) for r in self.db.execute("SELECT * FROM transitions ORDER BY id DESC LIMIT ?", (min(500, max(1, limit)),))]
 
     def close(self):
+        if self._writer is not None:
+            self._writer.shutdown(wait=True)
         self.db.close()

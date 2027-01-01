@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import concurrent.futures
 import logging
 import os
 import random
@@ -60,6 +61,9 @@ Z_MIN_SPAN_S = 3 * 86400
 
 def enabled() -> bool:
     return os.environ.get("COHORTS_ENABLED", "1") not in ("0", "false", "no")
+
+
+_profitable_unread = object()          # record_recent's default: read HyperLens's book itself
 
 
 class TokenBucket:
@@ -140,11 +144,17 @@ class Sweeper:
         self.clock, self.sleep, self.respect_quiet = clock, sleep, respect_quiet
         self.last: dict = {}
         self._states = None             # (when, states) loaded by this tick's snapshot, reused once
+        # The store's file is on a slow disk (a batch of 200 readings took 2-3 s), so its reads and
+        # writes run here, one at a time and in order, never on the event loop.
+        self._io = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="cohorts")
+
+    async def _off(self, fn, *args):
+        return await asyncio.get_running_loop().run_in_executor(self._io, fn, *args)
 
     async def run_once(self) -> dict:
         t0 = self.clock()
-        run_id, started, resumed = self.store.open_run(t0)
-        todo = self.store.due(t0, polled_since=started if resumed else None)
+        run_id, started, resumed = await self._off(self.store.open_run, t0)
+        todo = await self._off(self.store.due, t0, started if resumed else None)
         queue: asyncio.Queue = asyncio.Queue()
         for item in todo:
             queue.put_nowait(item)
@@ -155,16 +165,20 @@ class Sweeper:
         async def flush():
             if not done:
                 return
-            self.store.save_states(list(done))
-            self.store.progress(run_id, len(todo), stats["polled"], stats["errors"], stats["rate_limited"], stats["weight"])
+            batch, n = list(done), dict(stats)       # the other workers add to both while this is saved
+            done.clear()
+            for k in stats:
+                stats[k] = 0
+
+            def save():
+                self.store.save_states(batch)
+                self.store.progress(run_id, len(todo), n["polled"], n["errors"], n["rate_limited"], n["weight"])
+            await self._off(save)
             if self.on_flush is not None:
                 try:
                     self.on_flush()
                 except Exception:
                     logger.exception("Cohorts: on_flush hook failed")
-            for k in stats:
-                stats[k] = 0
-            done.clear()
 
         async def worker():
             while True:
@@ -201,7 +215,7 @@ class Sweeper:
                     continue
                 now = self.clock()
                 equity, positions = raw
-                first_seen, prev_book = self.store.previous(address)
+                first_seen, prev_book = await self._off(self.store.previous, address)
                 book = book_of(positions)
                 if prev_book is None and first_seen:     # reading stored before sizes were kept
                     moved = hl_cadence.changed_sides(set(first_seen), book)
@@ -219,10 +233,12 @@ class Sweeper:
         await asyncio.gather(*(worker() for _ in range(WORKERS)))
         await flush()
         now = self.clock()
-        last = self.store.latest_ts()
-        rows = self.aggregate(now) if last is None or now - last >= SNAPSHOT_EVERY_S - TICK_S / 2 else []
-        self.record_recent(now)
-        self.store.close_run(run_id, now)
+        last = await self._off(self.store.latest_ts)
+        rows = await self._off(self.aggregate, now) if last is None or now - last >= SNAPSHOT_EVERY_S - TICK_S / 2 else []
+        if await self._off(self.recent_due, now):
+            await self._off(self.record_recent, now, _profitable_now())      # HyperLens's book is read on the loop
+        self._states = None             # never kept past this tick
+        await self._off(self.store.close_run, run_id, now)
         self.last = {"run_id": run_id, "resumed": resumed, "wallets_due": len(todo), "rows": len(rows),
                      "duration_s": round(now - t0, 1)}
         return self.last
@@ -267,27 +283,30 @@ class Sweeper:
         except Exception:
             logger.exception("Cohorts: per-coin record failed")
 
-    def record_recent(self, now: float) -> None:
+    def recent_due(self, now: float) -> bool:
+        from cohorts.store import RECENT_SLOT_S
+        last = self.store.latest_recent_ts()
+        return last is None or last // RECENT_SLOT_S != now // RECENT_SLOT_S
+
+    def record_recent(self, now: float, profitable=_profitable_unread) -> None:
         """Once per 30-minute slot: every coin's groups and profitable traders (the coin page's
         last-24-hours strip). Profitable traders come from HyperLens's book, which these same
         readings feed; left out (NULL) while its readings are stale."""
-        from cohorts.store import RECENT_SLOT_S
         cached, self._states = self._states, None       # never kept past this tick
         try:
-            last = self.store.latest_recent_ts()
-            if last is not None and last // RECENT_SLOT_S == now // RECENT_SLOT_S:
+            if not self.recent_due(now):
                 return
             states = cached[1] if cached and now - cached[0] < 60 else self.store.load_states(now, STATE_MAX_AGE_S)
             groups = coin_groups(states)
             global _live_coin_groups
             _live_coin_groups = (int(now), groups)
-            self.store.write_recent(int(now), groups, _profitable_now())
+            self.store.write_recent(int(now), groups, _profitable_now() if profitable is _profitable_unread else profitable)
         except Exception:
             logger.exception("Cohorts: 30-minute record failed")
 
     async def loop(self) -> None:
         while True:
-            if not enabled() or not self.store.registry_size():
+            if not enabled() or not await self._off(self.store.registry_size):
                 await self.sleep(600)
                 continue
             t0 = self.clock()
