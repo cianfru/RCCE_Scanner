@@ -1,7 +1,9 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Tabs from "./Tabs.jsx";
 import HelpTip from "./HelpTip.jsx";
 import TokenLogo from "./TokenLogo.jsx";
+import { apiJson } from "../edge.js";
+import { pollWhileVisible } from "../utils/visiblePoll.js";
 import { dayLabel, timeTicks, usd } from "../utils/cohorts.js";
 import { change, coinRows, inRange, pct, share, signed } from "../utils/provenTraders.js";
 import "./provenTraders.css";
@@ -42,7 +44,7 @@ function ShareChart({ points, measure }) {
       onPointerMove={move} onPointerDown={move} onPointerLeave={() => setHover(null)}>
       {[0, 0.25, 0.5, 0.75, 1].map(v => <g key={v}><line className={v === 0.5 ? "pv-half" : "pv-grid"} x1={padL} x2={W - padR} y1={y(v)} y2={y(v)} />
         <text className="pv-tick" x={padL - 8} y={y(v) + 4} textAnchor="end">{pct(v)}</text></g>)}
-      {timeTicks(t0, t1, Math.max(2, Math.floor(plotW / (phone ? 76 : 140)))).filter(t => x(t.ts) > padL + 16 && x(t.ts) < W - padR - 16)
+      {timeTicks(t0, t1, Math.max(2, Math.floor(plotW / (phone ? 56 : 140)))).filter(t => x(t.ts) > padL + 16 && x(t.ts) < W - padR - 16)
         .map(t => <text key={t.ts} className="pv-tick" x={x(t.ts)} y={H - 6} textAnchor="middle">{t.label}</text>)}
       <path className="pv-line" d={pts.map((p, i) => `${i ? "L" : "M"}${x(p.ts).toFixed(1)},${y(p.v).toFixed(1)}`).join("")} />
       {hover && <line className="pv-cursor" x1={x(hover.ts)} x2={x(hover.ts)} y1={padT} y2={padT + plotH} />}
@@ -52,8 +54,8 @@ function ShareChart({ points, measure }) {
 }
 
 // How a steady list of large, proven Hyperliquid traders leans: the whole market, over time, and coin by coin.
-// data: { as_of, traders, rebuilt, market: [reading], coins: { BTC: [reading] } } (utils/provenTraders.js)
-export default function ProvenTraders({ data }) {
+// data: { as_of, traders, rebuilt_until, market: [reading], coins: { BTC: [reading] } } (utils/provenTraders.js)
+export function ProvenTraders({ data }) {
   const [days, setDays] = useState("7");
   const [measure, setMeasure] = useState("traders");
   const [picked, setPicked] = useState("");
@@ -83,9 +85,9 @@ export default function ProvenTraders({ data }) {
     </div>
 
     <div className="pv-bar">
-      <h3>{picked || "Whole market"}, share long
+      <h3>{picked ? `${picked} share long` : "Share long"}
         {picked && <button type="button" className="pv-clear" onClick={() => setPicked("")}>Whole market</button>}</h3>
-      {data.rebuilt && <HelpTip title="Past readings" width={320}><p>Rebuilt from today's list and its trades. These traders were picked knowing they did well, so the past looks better informed than it was.</p></HelpTip>}
+      {market[0]?.[0] <= data.rebuilt_until && <HelpTip title="Past readings" width={320}><p>Up to {dayLabel(data.rebuilt_until)}, rebuilt from the first list and its trades. These traders were picked knowing they did well, so the past looks better informed than it was.</p></HelpTip>}
       <Tabs small label="Measure" items={MEASURES} value={measure} onChange={setMeasure} />
     </div>
     <ShareChart points={points} measure={measure} />
@@ -103,4 +105,21 @@ export default function ProvenTraders({ data }) {
     </ul>
     {rows.length > 12 && <button type="button" className="pv-clear pv-more" onClick={() => setAll(a => !a)}>{all ? "Show fewer" : `Show all ${rows.length}`}</button>}
   </section>;
+}
+
+// The view: read once, then every 10 minutes while visible (a new reading comes once an hour).
+export default function ProvenTradersView() {
+  const [data, setData] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const load = () => apiJson("/api/proven-traders")
+      .then(d => { if (alive) { setData(d); setFailed(false); } })
+      .catch(() => { if (alive) setFailed(true); });
+    load();
+    const stop = pollWhileVisible(load, 600_000);
+    return () => { alive = false; stop(); };
+  }, []);
+  if (data) return <ProvenTraders data={data} />;
+  return <p className="pv-wait">{failed ? "No readings right now." : "Loading…"}</p>;
 }

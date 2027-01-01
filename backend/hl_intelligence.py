@@ -207,6 +207,7 @@ class TrackedWallet:
     week_pnl: Optional[float] = None
     week_roi: Optional[float] = None
     all_time_roi: Optional[float] = None
+    month_volume: float = 0.0
 
 
 @dataclass
@@ -467,6 +468,7 @@ def parse_leaderboard(rows: list) -> List[TrackedWallet]:
                 roi=roi,
                 score=score,
                 all_time_pnl=all_time_pnl,
+                month_volume=monthly_vlm,
                 week_pnl=week_pnl,
                 week_roi=None if week_roi is None or week_pnl is None else _meaningful_roi(week_pnl, week_roi),
                 all_time_roi=None if all_time_roi is None else _meaningful_roi(all_time_pnl, all_time_roi),
@@ -584,6 +586,9 @@ async def refresh_leaderboard() -> int:
             logger.info("Cohorts: registry refreshed with %d wallets", n)
     except Exception as exc:
         logger.warning("Cohorts: registry refresh failed: %s", exc)
+
+    import proven_service
+    proven_service.note_leaderboard(all_wallets)      # the candidates for its next monthly review
 
     perp_equity = await asyncio.to_thread(_known_perp_equity)
     _roster_money_printers, _roster_smart_money, elite_addresses = build_cohorts(all_wallets, perp_equity)

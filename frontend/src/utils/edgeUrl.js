@@ -21,6 +21,7 @@ export const EDGE_PATHS = new Set([
   "/api/portfolio/events",
   "/api/coin-positioning",
   "/api/coin-positioning/recent",
+  "/api/proven-traders",
 ]);
 
 export function edgePath(path) {
