@@ -442,7 +442,7 @@ class EndpointTests(unittest.TestCase):
 
         async def busy(symbol):
             raise auction.Busy("budget")
-        with mock.patch.object(auction, "hour_candles", busy):
+        with mock.patch.object(auction, "hour_candles", busy), mock.patch("data_fetcher.fetch_ohlcv", stored):
             self.assertEqual(TestClient(main.app).get("/api/chart/BTC/USDT?timeframe=1h").status_code, 503)
 
 
