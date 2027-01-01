@@ -58,3 +58,12 @@ Since the October change (`backend/memlog.py`):
 - **Compressing `opportunities.db` rows.** About 4× smaller. It changes the stored format the research tools read. With the page-cache release the file no longer costs RAM, only volume space (cents).
 - **The paper-ledger reload and the executor state rewrite.** Both need the owner's approval: paper and live trading code.
 - **Idle mode while only hidden tabs are open.** Counting only visible tabs would cut CPU, but it would also slow the synthesis pass, where the executor's stop checks and the position alerts run. So an open hidden tab still keeps the app on the active cadence.
+
+## Restarts (1 January 2027)
+
+A restart stopped the server twice, and neither was memory or CPU: the volume answers a scattered read in about 4 ms, so a query that touches tens of thousands of pages takes minutes.
+
+- About 130 s, half a minute after the start: the journal's 90-day clean-up of `opportunities.db` (2.3 GB) ran on the event loop and read about 32,000 pages. It now finds old rows in the primary key's index and deletes them from a thread.
+- About 40 s before the server answers: the signal-age query read all of `signal_events.db`. It now walks each market's index.
+
+Any new query on the volume's databases should use an index that covers it, or run in a thread on its own connection.

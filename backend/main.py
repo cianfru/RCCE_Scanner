@@ -73,6 +73,7 @@ from models import (
 from portfolio_groups import PortfolioGroupManager
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+logging.getLogger("httpx").setLevel(logging.WARNING)      # its INFO line is the full address of every request
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
