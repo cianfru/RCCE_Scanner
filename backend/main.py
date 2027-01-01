@@ -4428,7 +4428,7 @@ async def hyperlens_consensus(
         else:
             out = _consensus_to_dict(c)
         if cohorts:
-            out["cohorts"] = _cohort_view(symbol)
+            out["cohorts"] = await asyncio.to_thread(_cohort_view, symbol)
         return out
 
     def _all() -> dict:
@@ -4525,7 +4525,7 @@ async def market_history_derive():
 @app.get("/api/cohorts")
 async def cohorts_latest(dimension: Optional[str] = Query(None, pattern="^(equity|pnl)$"), symbol: Optional[str] = Query(None)):
     """Latest wallet-cohort positioning (all markets, or one symbol)."""
-    return _cohort_view(symbol, dimension)
+    return await asyncio.to_thread(_cohort_view, symbol, dimension)
 
 
 @app.get("/api/cohorts/history")
@@ -4537,15 +4537,15 @@ async def cohorts_history(dimension: str = Query(..., pattern="^(equity|pnl)$"),
     sym = _normalize_coin(symbol) if symbol else None
     since = time.time() - days * 86400
     if cohort is None:
-        return {"dimension": dimension, "symbol": sym, "cohorts": cohort_store().history_all(dimension, sym, since)}
+        return {"dimension": dimension, "symbol": sym, "cohorts": await asyncio.to_thread(cohort_store().history_all, dimension, sym, since)}
     return {"dimension": dimension, "cohort": cohort, "symbol": sym,
-            "points": cohort_store().history(dimension, cohort, sym, since)}
+            "points": await asyncio.to_thread(cohort_store().history, dimension, cohort, sym, since)}
 
 
 @app.get("/api/cohorts/divergence")
 async def cohorts_divergence(symbol: Optional[str] = Query(None)):
     """Winning traders (Smart Money, Money Printer) against losing ones (Rekt cohorts, Exit Liquidity)."""
-    v = _cohort_view(symbol, "pnl")
+    v = await asyncio.to_thread(_cohort_view, symbol, "pnl")
     return {"ts": v["ts"], **(v.get("divergence") or {})}
 
 
@@ -4553,8 +4553,9 @@ async def cohorts_divergence(symbol: Optional[str] = Query(None)):
 async def cohorts_status():
     from cohorts.sweeper import enabled, store as cohort_store
     st = cohort_store()
-    return {"enabled": enabled(), "registry": st.registry_size(), "focus": st.focus_size(),
-            "latest_ts": st.latest_ts(), **st.coverage(), "runs": st.runs(10)}
+    return await asyncio.to_thread(lambda: {
+        "enabled": enabled(), "registry": st.registry_size(), "focus": st.focus_size(),
+        "latest_ts": st.latest_ts(), **st.coverage(), "runs": st.runs(10)})
 
 
 _COIN_POS_CACHE: dict = {}                # (coin, days) -> (when, encoded body): a minute, at most 32
@@ -4582,7 +4583,8 @@ def _profitable_live() -> Optional[dict]:
     return _COIN_POS_LIVE[1]
 
 
-def _coin_positioning_body(coin: str, days: int, now: float) -> dict:
+def _coin_positioning_body(coin: str, days: int, now: float, record=None) -> dict:
+    """record: cohorts store coin_history(), read in a thread by the route."""
     from cohorts.assign import COIN_GROUPS
     from cohorts.sweeper import live_coin_groups, store as cohort_store
     from hl_persistence import load_coin_lean, load_roster_rebuilds
@@ -4610,7 +4612,7 @@ def _coin_positioning_body(coin: str, days: int, now: float) -> dict:
 
     # Wallet cohorts: the per-coin record. At times filled from the 40-coin rows (full = 0) a
     # missing coin was not recorded: null, a gap.
-    times, cvals = cohort_store().coin_history(coin, since)
+    times, cvals = record if record is not None else cohort_store().coin_history(coin, since)
     for i, g in enumerate(COIN_GROUPS):
         s = groups[g] = series()
         for ts, full in times:
@@ -4669,7 +4671,9 @@ async def coin_positioning(coin: str = Query(..., min_length=1, max_length=40), 
     if not c or c.startswith("xyz:"):
         body = {"coin": c, "days": days, "covered": False, "groups": {}, "rebuilds": [], "held": {}}
     else:
-        body = {**_coin_positioning_body(c, days, now), "covered": True}
+        from cohorts.sweeper import store as cohort_store
+        record = await asyncio.to_thread(cohort_store().coin_history, c, now - days * 86400)
+        body = {**_coin_positioning_body(c, days, now, record), "covered": True}
     raw = json.dumps(body, separators=(",", ":")).encode()
     for k in [k for k, v in _COIN_POS_CACHE.items() if now - v[0] >= 60]:
         del _COIN_POS_CACHE[k]
@@ -4679,7 +4683,8 @@ async def coin_positioning(coin: str = Query(..., min_length=1, max_length=40), 
     return Response(content=raw, media_type="application/json")
 
 
-def _coin_recent_body(coin: str, hours: int, now: float) -> dict:
+def _coin_recent_body(coin: str, hours: int, now: float, record=None) -> dict:
+    """record: cohorts store recent_history(), read in a thread by the route."""
     from cohorts.store import RECENT_GROUPS
     from cohorts.sweeper import live_coin_groups, store as cohort_store
     since = now - hours * 3600
@@ -4690,7 +4695,7 @@ def _coin_recent_body(coin: str, hours: int, now: float) -> dict:
         for k, x in zip(("ln", "sn", "lu", "su"), v if v is not None else (None,) * 4):
             s[k].append(None if x is None else int(round(x)))
 
-    times, vals = cohort_store().recent_history(coin, since)
+    times, vals = record if record is not None else cohort_store().recent_history(coin, since)
     for i, g in enumerate(RECENT_GROUPS):
         s = groups[g] = {"t": [], "ln": [], "sn": [], "lu": [], "su": [], "live": False}
         for ts, prof_ok in times:
@@ -4732,7 +4737,9 @@ async def coin_positioning_recent(coin: str = Query(..., min_length=1, max_lengt
     if not c or c.startswith("xyz:"):
         body = {"coin": c, "hours": hours, "covered": False, "groups": {}}
     else:
-        body = {**_coin_recent_body(c, hours, now), "covered": True}
+        from cohorts.sweeper import store as cohort_store
+        record = await asyncio.to_thread(cohort_store().recent_history, c, now - hours * 3600)
+        body = {**_coin_recent_body(c, hours, now, record), "covered": True}
     raw = json.dumps(body, separators=(",", ":")).encode()
     for k in [k for k, v in _COIN_POS_CACHE.items() if now - v[0] >= 60]:
         del _COIN_POS_CACHE[k]

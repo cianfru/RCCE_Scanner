@@ -148,13 +148,14 @@ class SweepTests(unittest.TestCase):
             addrs = [f"0x{i:03d}{i % 2}" for i in range(10)]
             st.update_registry([(a, 50_000.0, 200_000.0) for a in addrs], now=0)
             c = Clock(100.0)
-            src = FakeSource(fail_after=6, rate_limit_once=addrs[2])
+            src = FakeSource(fail_after=9, rate_limit_once=addrs[2])
             sw = Sweeper(st, src, TokenBucket(6000, clock=c, sleep=c.sleep), clock=c, sleep=c.sleep, respect_quiet=False)
             import cohorts.sweeper as mod
             old_batch, mod.BATCH = mod.BATCH, 3
             try:
                 with self.assertRaises(Crash):
                     asyncio.run(sw.run_once())
+                sw._io.shutdown(wait=True)        # a batch handed over before the crash is still written
                 saved = st.db.execute("SELECT COUNT(*) FROM wallet_state_latest").fetchone()[0]
                 self.assertGreaterEqual(saved, 3)
                 src2 = FakeSource()
@@ -226,6 +227,7 @@ class SymbolCadenceTests(unittest.TestCase):
             for step in (0, 3000, 12000):          # two sweeps in one candle, then the next candle
                 clk.t += step
                 st.db.execute("UPDATE wallets SET next_poll_at = 0")
+                st.db.commit()                     # the sweep writes from its own thread and connection
                 asyncio.run(sw.run_once())
                 ts = st.latest_ts()
                 counts.append(len([r for r in st.snapshot(ts) if r["symbol"]]))

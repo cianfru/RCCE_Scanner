@@ -206,7 +206,7 @@ def test_endpoint_cache_is_bounded_and_builder_dex_coins_are_not_covered(monkeyp
     import main
     main._COIN_POS_CACHE.clear()
     monkeypatch.setattr(main, "_coin_positioning_body",
-                        lambda c, d, now: {"coin": c, "days": d, "groups": {}, "rebuilds": [], "held": {}})
+                        lambda c, d, now, record=None: {"coin": c, "days": d, "groups": {}, "rebuilds": [], "held": {}})
     c = TestClient(main.app)
     for i in range(main._COIN_POS_CACHE_MAX + 10):
         assert c.get(f"/api/coin-positioning?coin=C{i}&days=7").json()["coin"] == f"C{i}"

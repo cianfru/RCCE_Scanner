@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import threading
 import time
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
@@ -112,9 +113,9 @@ class Store:
         self.path = path or default_path()
         if os.path.dirname(self.path):
             os.makedirs(os.path.dirname(self.path), exist_ok=True)
-        self.db = sqlite3.connect(self.path, check_same_thread=False)
+        self._local = threading.local()
+        self._coverage = None                 # (latest reading, coverage())
         self.db.execute("PRAGMA journal_mode=WAL")
-        self.db.execute("PRAGMA synchronous=NORMAL")
         self.db.executescript(_SCHEMA)
         cols = {r[1] for r in self.db.execute("PRAGMA table_info(wallets)")}
         if "pinned" not in cols:              # databases created before HyperLens was fed by the sweep
@@ -122,6 +123,17 @@ class Store:
         if "streak" not in cols:              # before the adaptive cadence: start everyone settled (60 min)
             self.db.execute(f"ALTER TABLE wallets ADD COLUMN streak INTEGER NOT NULL DEFAULT {SETTLED_STREAK}")
         self.db.commit()
+
+    @property
+    def db(self) -> sqlite3.Connection:
+        """This thread's own connection. One shared by every thread serves one of them at a time, so a
+        slow read or write in a worker thread stopped the event loop at its next query."""
+        conn = getattr(self._local, "conn", None)
+        if conn is None:
+            conn = sqlite3.connect(self.path, check_same_thread=False, timeout=30)
+            conn.execute("PRAGMA synchronous=NORMAL")
+            self._local.conn = conn
+        return conn
 
     # --- registry -----------------------------------------------------------------
     def update_registry(self, rows: Iterable[Tuple[str, float, Optional[float]]], now: float) -> int:
@@ -256,10 +268,24 @@ class Store:
         return out
 
     def coverage(self) -> dict:
-        """When collection started and how many all-market and per-symbol readings exist."""
-        first, n_all = self.db.execute("SELECT MIN(ts), COUNT(DISTINCT ts) FROM cohort_snapshots WHERE symbol = ''").fetchone()
-        n_sym = self.db.execute("SELECT COUNT(DISTINCT ts) FROM cohort_snapshots WHERE symbol != ''").fetchone()[0]
-        return {"since": first, "readings": n_all or 0, "symbol_readings": n_sym or 0}
+        """When collection started and how many all-market and per-symbol readings exist, counted at most
+        once per new reading. Through idx_cs_series, one cohort at a time: counting over the table read
+        all of it, a minute on a slow disk. BTC and ETH stand for the per-symbol readings (the largest
+        positions are stored at every 4h close, and those two are always among them)."""
+        latest = self.latest_ts()
+        if self._coverage and self._coverage[0] == latest:
+            return dict(self._coverage[1])
+        series = self.db.execute("SELECT DISTINCT dimension, cohort FROM cohort_snapshots WHERE ts IN (?, ?)",
+                                 (latest, self.latest_symbol_ts())).fetchall()
+
+        def times(symbol: str) -> set:
+            return {r[0] for d, c in series for r in self.db.execute(
+                "SELECT ts FROM cohort_snapshots INDEXED BY idx_cs_series WHERE dimension = ? AND cohort = ? AND symbol = ?",
+                (d, c, symbol))}
+        every = times("")
+        out = {"since": min(every, default=None), "readings": len(every), "symbol_readings": len(times("BTC") | times("ETH"))}
+        self._coverage = (latest, out)
+        return dict(out)
 
     def symbols_at(self, ts: int) -> List[str]:
         return [r[0] for r in self.db.execute(
