@@ -27,7 +27,8 @@ OPEN_PURR = dict(symbol="PURR/USDT", exchange_pair="PURR", side="LONG", entry_pr
 @pytest.fixture
 def state_file(tmp_path):
     path = tmp_path / "executor_state.json"
-    with patch.object(executor_mod, "_STATE_FILE", path):
+    # The BTC entry block reads the shared candle store, which other tests may have filled.
+    with patch.object(executor_mod, "_STATE_FILE", path), patch("btc_band_block.blocked", return_value=False):
         yield path
 
 

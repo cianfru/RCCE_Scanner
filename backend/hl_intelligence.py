@@ -31,7 +31,7 @@ import hl_calls as _hl_calls
 import hl_hedges as _hedges
 from ticker_renames import K_BASES as _K_BASES, k_key as _k_key, hl_name
 from hl_persistence import (
-    save_snapshots as _db_save_snapshots,
+    save_snapshots_in_background as _db_save_snapshots,
     save_trade_events as _db_save_trades,
     save_position_first_seen as _db_save_first_seen,
     load_snapshots as _db_load_snapshots,
@@ -325,7 +325,7 @@ _WALL_THRESHOLD_USD = 500_000                 # min notional for an order book "
 # Persistence — restore from SQLite on startup
 # ---------------------------------------------------------------------------
 
-def _restore_from_db() -> None:
+def _restore_from_db(raw_snaps: Optional[Dict[str, list]] = None) -> None:
     """Load persisted snapshots from SQLite on startup.
 
     "Sentiment Mode" only restores the LATEST snapshot per wallet (not the
@@ -343,7 +343,8 @@ def _restore_from_db() -> None:
     # Restore snapshots — keep only the latest per wallet (deque maxlen=1
     # in Sentiment Mode). Cap to 6h to limit how many ghost wallets we
     # restore for ones that have since dropped out of the roster.
-    raw_snaps = _db_load_snapshots(max_age_hours=6)
+    if raw_snaps is None:
+        raw_snaps = _db_load_snapshots(max_age_hours=6)
     restored_count = 0
     for address, snap_list in raw_snaps.items():
         if not snap_list:
@@ -3115,7 +3116,7 @@ async def run_hyperlens_loop() -> None:
 
     # Restore persisted data from SQLite (cheap, runs once)
     try:
-        _restore_from_db()
+        _restore_from_db(await asyncio.to_thread(_db_load_snapshots, 6))
     except Exception as exc:
         logger.warning("HyperLens: DB restore failed (starting fresh): %s", exc)
 

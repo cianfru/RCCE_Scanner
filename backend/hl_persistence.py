@@ -18,10 +18,12 @@ For local dev, defaults to ./hyperlens.db in the backend directory.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
 import sqlite3
+import threading
 import time
 from collections import deque
 from dataclasses import asdict
@@ -174,73 +176,113 @@ CREATE TABLE IF NOT EXISTS position_first_seen (
 # ---------------------------------------------------------------------------
 
 _conn: Optional[sqlite3.Connection] = None
+_opening = threading.Lock()
 
 
 def _get_conn() -> sqlite3.Connection:
+    if _conn is None:
+        with _opening:                       # background reads may ask for it at the same moment
+            _open()
+    return _conn
+
+
+def _open() -> None:
     global _conn
     if _conn is None:
         db_dir = os.path.dirname(_DB_PATH)
         if db_dir:
             os.makedirs(db_dir, exist_ok=True)
 
-        _conn = sqlite3.connect(_DB_PATH, check_same_thread=False)
-        _conn.execute("PRAGMA journal_mode=WAL")      # Better concurrent reads
-        _conn.execute("PRAGMA synchronous=NORMAL")     # Faster writes, still safe
-        _conn.execute("PRAGMA busy_timeout=5000")      # Wait up to 5s on locks
-        _conn.executescript(_SCHEMA)
-        cols = {r[1] for r in _conn.execute("PRAGMA table_info(trader_lean)")}
+        conn = sqlite3.connect(_DB_PATH, check_same_thread=False)
+        conn.execute("PRAGMA journal_mode=WAL")      # Better concurrent reads
+        conn.execute("PRAGMA synchronous=NORMAL")     # Faster writes, still safe
+        conn.execute("PRAGMA busy_timeout=5000")      # Wait up to 5s on locks
+        conn.executescript(_SCHEMA)
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(trader_lean)")}
         if "roster_version" not in cols:      # rows from before roster version 2 keep NULL
-            _conn.execute("ALTER TABLE trader_lean ADD COLUMN roster_version INTEGER")
+            conn.execute("ALTER TABLE trader_lean ADD COLUMN roster_version INTEGER")
         # One coin's record (the coin page) without walking every group of every close.
-        _conn.execute("CREATE INDEX IF NOT EXISTS idx_tl_grp ON trader_lean(grp, bar_close)")
-        _conn.commit()
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_tl_grp ON trader_lean(grp, bar_close)")
+        conn.commit()
+        _conn = conn                         # only once its tables are ready
         logger.info("HyperLens DB: opened at %s", _DB_PATH)
-    return _conn
+
+
+@contextlib.contextmanager
+def _reading():
+    """A connection of its own for a long read in a background thread. SQLite lets one thread at a time use
+    a connection, so a long read on the shared one stopped the event loop at its next small query."""
+    _get_conn()                                # the file and its tables exist
+    conn = sqlite3.connect(_DB_PATH, check_same_thread=False)
+    try:
+        conn.execute("PRAGMA busy_timeout=5000")
+        conn.execute("PRAGMA query_only=1")
+        yield conn
+    finally:
+        conn.close()
 
 
 # ---------------------------------------------------------------------------
 # Save operations (called after each poll)
 # ---------------------------------------------------------------------------
 
+_INSERT_SNAPSHOT = ("INSERT OR IGNORE INTO snapshots (address, timestamp, account_value, positions_json) "
+                    "VALUES (?, ?, ?, ?)")
+_SAVE_CHUNK = 10                 # rows per transaction in the background save: other writers wait for one chunk at most
+
+
+def _snapshot_rows(snapshots_dict: Dict[str, deque]) -> List[tuple]:
+    """The latest reading of each wallet as a table row."""
+    return [(address, snaps[-1].timestamp, snaps[-1].account_value, json.dumps([asdict(p) for p in snaps[-1].positions]))
+            for address, snaps in snapshots_dict.items() if snaps]
+
+
 def save_snapshots(snapshots_dict: Dict[str, deque]) -> int:
-    """Persist latest snapshot for each wallet to DB.
+    """Persist the latest snapshot of each wallet, waiting for the disk. Returns the number saved."""
+    rows = _snapshot_rows(snapshots_dict)
+    if not rows:
+        return 0
+    try:
+        conn = _get_conn()
+        conn.executemany(_INSERT_SNAPSHOT, rows)
+        conn.commit()
+        return len(rows)
+    except Exception as exc:
+        logger.warning("HyperLens DB: snapshot save error: %s", exc)
+        return 0
 
-    Only saves the most recent snapshot per wallet (the one just fetched).
-    Returns number of snapshots saved.
-    """
-    conn = _get_conn()
-    count = 0
 
-    rows = []
-    for address, snaps in snapshots_dict.items():
-        if not snaps:
-            continue
-        latest = snaps[-1]
-        # Serialize positions to JSON
-        positions_data = []
-        for p in latest.positions:
-            positions_data.append(asdict(p))
+_save_thread: Optional[threading.Thread] = None
 
-        rows.append((
-            address,
-            latest.timestamp,
-            latest.account_value,
-            json.dumps(positions_data),
-        ))
 
-    if rows:
+def save_snapshots_in_background(snapshots_dict: Dict[str, deque]) -> Optional[threading.Thread]:
+    """save_snapshots without stopping the event loop: each row lands on index pages all over the file, so on a
+    cold disk the save can take a minute. The rows are taken now and written by a thread on a connection of its
+    own. None while an earlier save is still running."""
+    global _save_thread
+    if _save_thread is not None and _save_thread.is_alive():
+        return None
+    _get_conn()
+    _save_thread = threading.Thread(target=_write_snapshots, args=(_DB_PATH, _snapshot_rows(snapshots_dict)),
+                                    name="snapshot-save", daemon=True)
+    _save_thread.start()
+    return _save_thread
+
+
+def _write_snapshots(path: str, rows: List[tuple]) -> None:
+    try:
+        conn = sqlite3.connect(path)
         try:
-            conn.executemany(
-                "INSERT OR IGNORE INTO snapshots (address, timestamp, account_value, positions_json) "
-                "VALUES (?, ?, ?, ?)",
-                rows,
-            )
-            conn.commit()
-            count = len(rows)
-        except Exception as exc:
-            logger.warning("HyperLens DB: snapshot save error: %s", exc)
-
-    return count
+            conn.execute("PRAGMA synchronous=NORMAL")
+            conn.execute("PRAGMA busy_timeout=30000")
+            for k in range(0, len(rows), _SAVE_CHUNK):
+                conn.executemany(_INSERT_SNAPSHOT, rows[k:k + _SAVE_CHUNK])
+                conn.commit()
+                time.sleep(0.005)          # lets a waiting writer in
+        finally:
+            conn.close()
+    except Exception as exc:
+        logger.warning("HyperLens DB: snapshot save error: %s", exc)
 
 
 def save_trade_events(trade_log: Dict[str, List[dict]], since_timestamp: float = 0) -> int:
@@ -328,29 +370,29 @@ def load_snapshots(max_age_hours: int = 24) -> Dict[str, list]:
 
     Returns: {address: [list of (timestamp, account_value, positions_list)]}
     """
-    conn = _get_conn()
     cutoff = time.time() - (max_age_hours * 3600)
 
     result: Dict[str, list] = {}
     try:
-        cursor = conn.execute(
-            "SELECT address, timestamp, account_value, positions_json "
-            "FROM snapshots WHERE timestamp > ? ORDER BY timestamp ASC",
-            (cutoff,),
-        )
-        for address, ts, av, pos_json in cursor:
-            try:
-                positions = json.loads(pos_json)
-            except (json.JSONDecodeError, TypeError):
-                positions = []
+        with _reading() as conn:
+            cursor = conn.execute(
+                "SELECT address, timestamp, account_value, positions_json "
+                "FROM snapshots WHERE timestamp > ? ORDER BY timestamp ASC",
+                (cutoff,),
+            )
+            for address, ts, av, pos_json in cursor:
+                try:
+                    positions = json.loads(pos_json)
+                except (json.JSONDecodeError, TypeError):
+                    positions = []
 
-            if address not in result:
-                result[address] = []
-            result[address].append({
-                "timestamp": ts,
-                "account_value": av,
-                "positions": positions,
-            })
+                if address not in result:
+                    result[address] = []
+                result[address].append({
+                    "timestamp": ts,
+                    "account_value": av,
+                    "positions": positions,
+                })
     except Exception as exc:
         logger.warning("HyperLens DB: snapshot load error: %s", exc)
 
@@ -659,10 +701,11 @@ def position_changes_first_ts() -> Optional[float]:
 def load_position_changes(since: float) -> Dict[str, List[tuple]]:
     """address -> [(t0, t1, coin, size_before, size_after, px)] logged since ``since``, oldest first."""
     out: Dict[str, List[tuple]] = {}
-    for a, t0, t1, coin, b, af, px in _get_conn().execute(
-            "SELECT address, t0, t1, coin, size_before, size_after, px FROM position_changes "
-            "WHERE t1 >= ? ORDER BY t1", (since,)):
-        out.setdefault(a, []).append((t0, t1, coin, b, af, px))
+    with _reading() as conn:
+        for a, t0, t1, coin, b, af, px in conn.execute(
+                "SELECT address, t0, t1, coin, size_before, size_after, px FROM position_changes "
+                "WHERE t1 >= ? ORDER BY t1", (since,)):
+            out.setdefault(a, []).append((t0, t1, coin, b, af, px))
     return out
 
 
@@ -822,9 +865,12 @@ def get_db_stats() -> dict:
 # ---------------------------------------------------------------------------
 
 def max_account_values(since: float) -> Dict[str, float]:
-    """address -> highest perp account value among the snapshots stored since ``since``."""
-    return {a: av for a, av in _get_conn().execute(
-        "SELECT address, MAX(account_value) FROM snapshots WHERE timestamp >= ? GROUP BY address", (since,))}
+    """address -> highest perp account value among the snapshots stored since ``since``.
+    NOT INDEXED: the address index does not hold the value, so it costs one scattered disk read per row
+    (about 120,000 for 30 days); reading the table in order takes about a tenth of that."""
+    with _reading() as conn:
+        return dict(conn.execute("SELECT address, MAX(account_value) FROM snapshots NOT INDEXED "
+                                 "WHERE timestamp >= ? GROUP BY address", (since,)))
 
 
 def load_equity_history(address: str, days: int = 7) -> List[dict]:
