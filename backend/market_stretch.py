@@ -23,7 +23,7 @@ import numpy as np
 logger = logging.getLogger(__name__)
 
 SEED_PATH = Path(__file__).resolve().parent / "seeds" / "average_coin_seed.json"
-SCORE_DAYS, PRICE_DAYS = 400, 700        # a score needs 600 candles before it, a line 300: the job reads 1,000
+SCORE_DAYS, PRICE_DAYS = 400, 990        # a score needs 600 candles before it, a line 300: the job reads 1,000
 MIN_BARS, MIN_COINS, LINE = 200, 40, 300
 CLIP = (5, 95)
 ZERO, LIMIT, NONE = 80, 45, "!"          # a score as one character: chr(80 + tenths), within 4.5; "!" for none
@@ -104,8 +104,9 @@ def _place(days, v, last: int, n: int) -> np.ndarray:
 
 
 def last_day() -> Optional[int]:
+    """The last day built, or None when nothing is kept or it holds another number of days (the job then builds again)."""
     s = _load()
-    return int(s["last"]) if s else None
+    return int(s["last"]) if s and s["price"].shape[1] == PRICE_DAYS else None
 
 
 def _load() -> Optional[dict]:
@@ -185,5 +186,5 @@ def coin(name: str) -> Optional[dict]:
         return None
     p = s["price"][k[0]]
     a = int(np.argmax(np.isfinite(p)))
-    return {"coin": name.upper(), "first": int(s["last"]) - PRICE_DAYS + 1 + a,
+    return {"coin": name.upper(), "first": int(s["last"]) - len(p) + 1 + a,
             "closes": [None if not np.isfinite(v) else float(f"{np.exp(float(v)):.5g}") for v in p[a:]]}
