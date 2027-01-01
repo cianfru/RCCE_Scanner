@@ -93,8 +93,9 @@ def find_convergence(opens: List[dict], holding: Dict[str, set], key: Key, now: 
 
 
 class Tracker:
-    def __init__(self, conn=None, clock=time.time):
-        self.conn, self.clock = conn, clock
+    def __init__(self, conn=None, clock=time.time, later=None):
+        """later: hl_persistence.write_later, to save from its thread instead of waiting for the disk."""
+        self.conn, self.clock, self.later = conn, clock, later
         self.held: Dict[str, Dict[Key, dict]] = {}    # address -> {(coin, side): position}
         self.seen_ts: Dict[str, float] = {}
         self.cohort: Dict[str, str] = {}
@@ -164,23 +165,31 @@ class Tracker:
     def _save(self, opens: List[dict], convs: List[dict]) -> None:
         if self.conn is None or not (opens or convs):
             return
-        try:
-            self.conn.executemany(
+        prune = self.clock() - self.pruned_at >= PRUNE_EVERY_S
+        if prune:
+            self.pruned_at = self.clock()
+        cutoff = self.clock() - RETENTION_DAYS * 86400
+
+        def write(conn):
+            conn.executemany(
                 "INSERT INTO position_opens (ts, prev_ts, address, cohort, coin, side, entry_px, size_usd, roster_version) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [(o["ts"], o["prev_ts"], o["address"], o["cohort"], o["coin"], o["side"], o["entry_px"], o["size_usd"],
                   ROSTER_VERSION) for o in opens])
-            self.conn.executemany(
+            conn.executemany(
                 "INSERT INTO convergences (ts, coin, side, n, first_ts, first_px, last_px, mark_px, others, wallets, "
                 "roster_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [(c["ts"], c["coin"], c["side"], c["n"], c["first_ts"], c["first_px"], c["last_px"], c["mark_px"],
                   c["others"], json.dumps(c["wallets"]), ROSTER_VERSION) for c in convs])
-            if self.clock() - self.pruned_at >= PRUNE_EVERY_S:
-                cutoff = self.clock() - RETENTION_DAYS * 86400
-                self.conn.execute("DELETE FROM position_opens WHERE ts < ?", (cutoff,))
-                self.conn.execute("DELETE FROM convergences WHERE ts < ?", (cutoff,))
-                self.pruned_at = self.clock()
-            self.conn.commit()
+            if prune:
+                conn.execute("DELETE FROM position_opens WHERE ts < ?", (cutoff,))
+                conn.execute("DELETE FROM convergences WHERE ts < ?", (cutoff,))
+        try:
+            if self.later is not None:
+                self.later(write)
+            else:
+                write(self.conn)
+                self.conn.commit()
         except Exception as exc:
             logger.warning("convergence: save failed: %s", exc)
 
@@ -215,6 +224,6 @@ _tracker: Optional[Tracker] = None
 def tracker() -> Tracker:
     global _tracker
     if _tracker is None:
-        from hl_persistence import _get_conn
-        _tracker = Tracker(_get_conn())
+        from hl_persistence import _get_conn, write_later
+        _tracker = Tracker(_get_conn(), later=write_later)
     return _tracker

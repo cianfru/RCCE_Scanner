@@ -304,6 +304,9 @@ async def lifespan(app: FastAPI):
     # dropped every minute (memlog.py); MEMLOG=0 / CACHE_RELEASE=0 turn either off.
     import memlog
     asyncio.create_task(memlog.run_forever())
+    # Names the line that stops the event loop for a second or more (loop_watch.py).
+    from loop_watch import LoopWatch
+    asyncio.create_task(LoopWatch().run())
 
     # Market history for the scanner's history drawer: one breadth row per closed day
     try:
