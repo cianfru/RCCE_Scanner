@@ -3,13 +3,15 @@ import { useLocation, useNavigate } from "react-router-dom";
 import Tabs from "../components/Tabs.jsx";
 import AsOf from "../components/AsOf.jsx";
 import MarketHistoryChart from "../components/MarketHistoryChart.jsx";
-import { Controls, Episodes, ForwardTest, Info, OVERLAYS, loadHistory, loadWallets } from "../components/MarketHistorySections.jsx";
+import { Controls, Episodes, ForwardTest, Info, OVERLAYS, loadHistory, loadStretch, loadWallets } from "../components/MarketHistorySections.jsx";
+import MarketStages from "../components/MarketStages.jsx";
 import CyclesChart from "../components/CyclesChart.jsx";
 import MarketToday from "../components/MarketToday.jsx";
 import { COPY, RANGES, bandOn, breadthContext, fearGreedByDay, fgSplit, inRange, rowsOf, todayValues } from "../utils/marketHistory.js";
 import { GROUPS, SCOPES, WCOPY, byDay, firstDay } from "../utils/walletHistory.js";
 import { DCOPY } from "../utils/deriveWallets.js";
 import { stretchByDay } from "../utils/bandStretch.js";
+import { averageByDay } from "../utils/marketStretch.js";
 import "./market.css";
 
 const DeriveDrawer = lazy(() => import("../components/DeriveDrawer.jsx"));
@@ -52,8 +54,10 @@ function joinRows(data, fg, walletDays) {
   });
 }
 
-// The tabs, in reading order. The page opens on Cycles: where today's broad downturn (or uptrend) sits against past ones.
-const VIEWS = ["cycles", "breadth", "positioning", "fear", "chart"];
+// The tabs, in reading order. The page opens on Stages: the market as a whole (owner, 1 January 2027). Uptrend share and
+// Fear & Greed left the row the same day, both being panes of the Chart tab; their views stay at ?view=breadth (linked
+// under the chart, with the past episodes and the forward test) and ?view=fear.
+const VIEWS = ["stages", "chart", "cycles", "positioning", "breadth", "fear"];
 // Positioning: BTC as a slim strip for time, then smart money and whales together. The profitable traders' pane left
 // on 14 November 2026 at the owner's request (the 30-day list picked no better traders than the crowd).
 const POSITIONING = ["band", "groups"];
@@ -62,11 +66,12 @@ export default function MarketPage({ style }) {
   const location = useLocation();
   const navigate = useNavigate();
   const q = new URLSearchParams(location.search).get("view");
-  const view = VIEWS.includes(q) ? q : "cycles";
-  const setView = v => navigate(v === "cycles" ? "/market" : `/market?view=${v}`, { replace: true });
+  const view = VIEWS.includes(q) ? q : "stages";
+  const setView = v => navigate(v === "stages" ? "/market" : `/market?view=${v}`, { replace: true });
   const [data, setData] = useState(null);
   const [failed, setFailed] = useState(false);
   const [wallets, setWallets] = useState(null);
+  const [stretch, setStretch] = useState(null);
   const [range, setRange] = useState("1y");
   const [overlays, setOverlays] = useState(["fg"]);
   const [scope, setScope] = useState("all");
@@ -82,6 +87,7 @@ export default function MarketPage({ style }) {
     let alive = true;
     loadHistory().then(d => { if (!alive) return; if (d) setData(d); else setFailed(true); });
     loadWallets().then(w => { if (alive && w) setWallets(w); });
+    loadStretch().then(s => { if (alive && s) setStretch(s); });
     return () => { alive = false; };
   }, []);
 
@@ -92,13 +98,15 @@ export default function MarketPage({ style }) {
   const allDays = useMemo(() => byDay(wallets, { scope: "all" }), [wallets]);
   const allRows = useMemo(() => joinRows(data, fg, allDays), [data, fg, allDays]);
 
+  // The Chart tab's price: the average coin with its trend line.
+  const chartRows = useMemo(() => { const avg = averageByDay(stretch); return avg.size ? allRows.map(r => ({ ...r, avg: avg.get(r.day) ?? null })) : allRows; }, [allRows, stretch]);
+
   if (!data) return <div className="mkt" style={style}><p className="mh-muted">{failed ? COPY.unavailable : COPY.loading}</p></div>;
   const head = <>
     <MarketToday data={data} rows={allRows} onPick={setView} onHoverCycle={setHiCycle} />
     <div className="mkt-head">
       <Tabs label="View" value={view} onChange={setView}
-        items={[{ key: "cycles", label: COPY.tabs.cycles }, { key: "breadth", label: COPY.tabs.breadth },
-          { key: "positioning", label: COPY.tabs.positioning }, { key: "fear", label: COPY.tabs.fear }, { key: "chart", label: COPY.tabs.chart }]} />
+        items={["stages", "chart", "cycles", "positioning"].map(key => ({ key, label: COPY.tabs[key] }))} />
       <span className="mkt-head-right">
         <button type="button" className="mh-link mkt-derive" aria-haspopup="dialog" onClick={() => setDerive(true)}>{DCOPY.open}</button>
         <AsOf data={data} also={wallets} />
@@ -106,6 +114,9 @@ export default function MarketPage({ style }) {
     </div>
   </>;
   const drawer = derive && <Suspense fallback={null}><DeriveDrawer onClose={closeDerive} /></Suspense>;
+  if (view === "stages") {
+    return <div className="mkt" style={style}>{head}{drawer}<MarketStages rows={allRows} /></div>;
+  }
   if (view === "cycles") {
     return <div className="mkt" style={style}>{head}{drawer}<CyclesChart rows={allRows} highlight={hiCycle} /></div>;
   }
@@ -113,7 +124,8 @@ export default function MarketPage({ style }) {
     return <div className="mkt" style={style}>
       {head}
       {drawer}
-      <Suspense fallback={<p className="mh-muted">{COPY.loading}</p>}><MarketChartView rows={allRows} /></Suspense>
+      <Suspense fallback={<p className="mh-muted">{COPY.loading}</p>}><MarketChartView rows={chartRows} /></Suspense>
+      <button type="button" className="mh-link mch-more" onClick={() => setView("breadth")}>{COPY.uptrendMore}</button>
     </div>;
   }
   if (view === "positioning") {

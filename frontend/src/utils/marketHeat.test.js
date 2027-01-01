@@ -42,7 +42,7 @@ test('a cold episode lifts, and the state words follow the zones otherwise', () 
 });
 
 test('indicators: saved picks keep the catalogue order, defaults otherwise, copy within the rules', () => {
-  assert.deepEqual(pickIndicators(['fg', 'band', 'nope', 'crowd']), ['band', 'fg']);      // a saved 'crowd' is dropped
+  assert.deepEqual(pickIndicators(['fg', 'btc', 'nope', 'band', 'crowd']), ['btc', 'fg']);      // a saved 'crowd' or 'band' is dropped
   assert.deepEqual(pickIndicators(null), DEFAULT_ON);
   assert.ok(DEFAULT_ON.includes('runs') && DEFAULT_ON.includes('uptrend') && !DEFAULT_ON.includes('crowd'));
   assert.deepEqual(pickIndicators(['turns', 'zturns']), ['zturns', 'turns', 'uptrend', 'heat'], 'a mark brings the pane it sits on');

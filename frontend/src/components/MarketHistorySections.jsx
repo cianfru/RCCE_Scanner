@@ -21,6 +21,7 @@ function loadOnce(path) {
 }
 
 export const loadHistory = () => loadOnce("/api/market-history");
+export const loadStretch = () => loadOnce("/api/market-stretch");
 export const loadWallets = () => loadOnce("/api/market-history/wallets");
 
 export const OVERLAYS = () => [                      // a function: T is repainted on theme change
