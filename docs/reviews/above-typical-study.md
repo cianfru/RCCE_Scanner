@@ -42,3 +42,45 @@ Otherwise: **context, not a signal**.
 ## Limits
 
 Episodes are few and some last only days. Neighbouring episodes share part of their 30 days. A high score can mean a strong coin or one whose earlier fall made its usual range wide.
+
+# Results (1 January 2027)
+
+587 coins, 7 October 2019 to 31 December 2026 (2,643 days, 30 to 100 coins a day).
+
+**Coins in the highest fifth did worse than the market in three of the four stages.** The bar is met for rally building, selling off and selling easing; rally fading is not.
+
+Highest fifth, median change over the next 30 days minus the market's median:
+
+| Stage | Episodes | Average | Better in | p | Before / from 2023 | |
+|---|---:|---:|---:|---:|---|---|
+| Rally building | 46 | -3.1 | 14 | 0.007 | -2.6 / -3.9 | **met: worse** |
+| Rally fading | 26 | -0.3 | 6 | 0.83 | +0.6 / -0.9 | not met |
+| Selling off | 32 | -3.7 | 1 | under 0.001 | -4.1 / -3.3 | **met: worse** |
+| Selling easing | 50 | -5.3 | 12 | under 0.001 | -5.2 / -5.4 | **met: worse** |
+
+Context, by the same rules:
+
+- **Lowest fifth:** selling easing +3.4 (36 of 50, but +0.6 from 2023), rally building +2.2, selling off -0.2, rally fading -1.3.
+- **To the end of the stage** instead of 30 days, the highest fifth: -1.2, +0.3, -0.8, -0.8. The gap came mostly after the stage had ended.
+- **Still in the upper half 30 days later:** 55%, 60%, 62%, 60% of the highest fifth, against 50% by chance.
+- **Starknet, 31 December 2026:** +1.2 with the typical coin at -1.2, higher than 95% of coins. Two earlier readings in the highest fifth during an easing: 24 March 2025 (-15% over 30 days, market -9%) and 10 November 2025 (-35%, market -27%).
+
+## Looked at after the results (not declared): does it hold?
+
+Group averages in the declared output are unusable before 2023: four coins changed their unit under the same ticker (COCOS, DREP, QUICK, SUN) and LUNA fell to almost nothing in a day. Five tokenised stocks were also in the 2026 market. The checks below leave all ten out, read every day rather than every tenth, and resample 60-day blocks, which handles neighbouring episodes better than the declared resampling.
+
+| Stage | Median gap | p | Average gap | p | Against coins that swing as much |
+|---|---:|---:|---:|---:|---:|
+| Rally building | -2.1 | 0.018 | -2.5 | 0.048 | -2.2 |
+| Rally fading | +0.7 | 0.65 | +2.4 | 0.29 | +2.1 |
+| Selling off | -3.1 | under 0.001 | -0.6 | 0.53 | -3.2 |
+| Selling easing | -3.3 | under 0.001 | -3.6 | under 0.001 | -3.1 |
+
+- **Selling easing holds on every check.** Worse than the market on 74% of days; -3.7 before 2023 and -2.9 since.
+- **Selling off holds for the median coin, not for the average:** a few large winners made up for the rest.
+- **Rally building is weaker** than the declared test suggests.
+- It is the top fifth only. In an easing, the fifths from highest to lowest read -3.1, 0.0, +0.8, +1.3, +1.7.
+
+Three points in 30 days is small beside what a coin moves in a month, and the whole market fell after many of these days. It says which coins trailed, not which ones fell, and it is not a trade by itself.
+
+**Check.** A separate script written from this document gave the same number of episodes, averages and counts for both groups in all four stages; it shares only the engine's score. No deviation from the rules.
