@@ -131,3 +131,43 @@ def test_the_cohort_routes_read_the_store_off_the_loop(tmp_path, monkeypatch):
     assert {"latest_ts", "coverage", "runs", "history_all", "coin_history", "recent_history"} <= set(w.threads)
     assert all(threading.get_ident() not in ids for ids in w.threads.values()), w.threads
     main._COIN_POS_CACHE.clear()
+
+
+def test_position_changes_and_opens_are_saved_from_the_writer_thread(tmp_path, monkeypatch):
+    import convergence
+    import hl_persistence as hp
+    monkeypatch.setattr(hp, "_DB_PATH", str(tmp_path / "hl.db"))
+    monkeypatch.setattr(hp, "_conn", None)
+    used = []
+
+    def note(write):
+        return hp.write_later(lambda conn: (used.append(threading.get_ident()), write(conn)))
+    t = convergence.Tracker(hp._get_conn(), clock=lambda: 2000.0, later=note)
+    t.observe("a", "profitable", 1000, [])
+    t.check(t.observe("a", "profitable", 1100, [{"coin": "BTC", "side": "long", "entry_px": 1, "size_usd": 5, "mark_px": 1}]))
+    hp.write_later(lambda conn: hp.save_position_changes([("a", 1, 50, "BTC", 0, 1, 9)], conn)).result(10)
+    assert used and threading.get_ident() not in used
+    assert [o["entry_px"] for o in t.opens_for("BTC", 0)] == [1.0]
+    assert hp.load_position_changes(0) == {"a": [(1, 50, "BTC", 0, 1, 9)]}
+    hp._conn.close()
+
+
+def test_changes_that_could_not_be_saved_are_kept_for_the_next_batch(tmp_path, monkeypatch):
+    import hl_intelligence as hl
+    import hl_persistence as hp
+    monkeypatch.setattr(hp, "_DB_PATH", str(tmp_path / "hl.db"))
+    monkeypatch.setattr(hp, "_conn", None)
+    monkeypatch.setattr(hl, "_roster", [])
+    monkeypatch.setattr(hl, "_last_db_save_at", 1e12)
+    monkeypatch.setattr(hl, "_observe_opens", lambda e: None)
+    row = ("a", 1, 50, "BTC", 0, 1, 9)
+    monkeypatch.setattr(hl, "_pending_changes", [row])
+    hp._get_conn().execute("ALTER TABLE position_changes RENAME TO away")
+    hl._after_positions_update()
+    hp._writer.submit(lambda: None).result(10)
+    assert hl._pending_changes == [row]
+    hp._get_conn().execute("ALTER TABLE away RENAME TO position_changes")
+    hl._after_positions_update()
+    hp._writer.submit(lambda: None).result(10)
+    assert hl._pending_changes == [] and hp.load_position_changes(0) == {"a": [row[1:]]}
+    hp._conn.close()

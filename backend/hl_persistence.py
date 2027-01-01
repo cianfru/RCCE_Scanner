@@ -26,9 +26,10 @@ import sqlite3
 import threading
 import time
 from collections import deque
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import asdict
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -220,6 +221,33 @@ def _reading():
         yield conn
     finally:
         conn.close()
+
+
+_writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="hyperlens-write")
+
+
+def write_later(write: Callable[[sqlite3.Connection], object], failed: Optional[Callable[[], None]] = None) -> Future:
+    """Run write(connection) as one transaction in the writer thread, in the order asked, on a connection of its
+    own. For rows saved while the app runs: each one lands on index pages the disk takes milliseconds to read,
+    and on the event loop every request waited for them. failed() is called when the write did not happen."""
+    _get_conn()                                # the file and its tables exist
+    return _writer.submit(_write, _DB_PATH, write, failed)
+
+
+def _write(path: str, write, failed) -> None:
+    try:
+        conn = sqlite3.connect(path)
+        try:
+            conn.execute("PRAGMA synchronous=NORMAL")
+            conn.execute("PRAGMA busy_timeout=30000")
+            write(conn)
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception as exc:
+        logger.warning("HyperLens DB: background write failed: %s", exc)
+        if failed is not None:
+            failed()
 
 
 # ---------------------------------------------------------------------------
@@ -681,11 +709,11 @@ def load_coin_lean(coin: str, since: float) -> Tuple[List[int], Dict[int, tuple]
 _CHANGES_RETENTION_DAYS = 30
 
 
-def save_position_changes(rows: List[tuple]) -> int:
-    """rows: (address, t0, t1, coin, size_before, size_after, px)."""
+def save_position_changes(rows: List[tuple], conn: Optional[sqlite3.Connection] = None) -> int:
+    """rows: (address, t0, t1, coin, size_before, size_after, px). conn: see write_later."""
     if not rows:
         return 0
-    conn = _get_conn()
+    conn = conn or _get_conn()
     conn.executemany("INSERT INTO position_changes (address, t0, t1, coin, size_before, size_after, px) "
                      "VALUES (?, ?, ?, ?, ?, ?, ?)", rows)
     conn.commit()

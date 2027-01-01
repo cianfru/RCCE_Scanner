@@ -46,6 +46,7 @@ from hl_persistence import (
     save_roster_rebuild as _db_save_roster_rebuild,
     max_account_values as _db_max_account_values,
     save_position_changes as _db_save_changes,
+    write_later as _db_write_later,
     load_position_changes as _db_load_changes,
     position_changes_first_ts as _db_changes_first_ts,
     get_db_stats as _db_stats,
@@ -931,8 +932,10 @@ def _after_positions_update() -> Set[str]:
     # is for surviving Railway redeploys.
     if _pending_changes:
         try:
-            _db_save_changes(list(_pending_changes))
+            rows = list(_pending_changes)
             _pending_changes.clear()
+            _db_write_later(lambda conn: _db_save_changes(rows, conn),
+                            failed=lambda: _pending_changes.extend(rows))        # tried again with the next batch
         except Exception as exc:
             logger.warning("HyperLens DB: change log save error: %s", exc)
     if (time.time() - _last_db_save_at) >= _DB_SAVE_INTERVAL_S:

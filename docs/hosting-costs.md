@@ -69,3 +69,5 @@ A restart stopped the server twice, and neither was memory or CPU: the volume an
 Any new query on the volume's databases should use an index that covers it, or run in a thread on its own connection.
 
 The pauses of 1 to 3 seconds outside restarts had the same cause. The trader sweep saved each batch of 200 readings on the event loop (about every 80 s), the journal committed each new row separately at a 4h close, and the Cohorts tab counted readings by scanning the whole table. The sweep and the journal now write from their own threads, every thread has its own connection to `cohorts.db`, and the count goes through an index.
+
+After that change the live server still paused for 1 to 3 seconds about every 80 s. One more writer ran on the event loop after every batch: the position change log and the convergence tracker's opens in `hyperlens.db`. Both now go through `hl_persistence.write_later`. On a slowed test disk that step paused the loop for up to 0.34 s, so it does not explain all of the live pauses. `loop_watch.py` logs every pause of a second or more with the line that caused it: look for `Event loop blocked` in the Railway logs.
