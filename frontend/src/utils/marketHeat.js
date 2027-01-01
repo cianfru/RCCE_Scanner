@@ -195,11 +195,11 @@ export function broadState(rows, br = broadRuns(rows)) {
 // first time the page opens. The marks sit on the Uptrend share and Market heat panes (owner, 6 November 2026: on the
 // BTC price they read as if they were about BTC), and picking one shows its pane.
 export const INDICATORS = [
-  { key: "band", label: "BTC weekly band", where: "price", on: true },
+  { key: "btc", label: "BTC and its weekly band instead", where: "price", on: false },
   { key: "runs", label: "Broad uptrends (shaded)", where: "price", on: true },
   { key: "zones", label: "Hot and cold days", where: "price", on: false },
   { key: "shareturns", label: "Uptrend share rolled over or turned up", where: "marks", on: true, pane: "uptrend" },
-  { key: "zturns", label: "Typical coin weakening or recovering", where: "marks", on: true, pane: "uptrend" },
+  { key: "zturns", label: "Rally fading or selling easing", where: "marks", on: true, pane: "uptrend" },
   { key: "turns", label: "Market heat cooling or lifting", where: "marks", on: true, pane: "heat" },
   { key: "uptrend", label: "Uptrend share", where: "pane", on: true },
   { key: "heat", label: "Market heat", where: "pane", on: true },
@@ -226,19 +226,19 @@ export const BCOPY = {
   high: (v, d) => `high ${v} on ${d}`,
   ended: (d, n) => `Broad uptrend ended ${d} after ${n} days`,
   longer: (k, n) => `longer than ${k} of ${n} past runs`,
-  marks: { greed: "Greed", crowd: "Traders mostly long", zturn: "Typical coin weakening", rolled: "Rolled over" },
+  marks: { greed: "Greed", crowd: "Traders mostly long", zturn: "Rally fading", rolled: "Rolled over" },
   day: age => `broad uptrend, day ${age}`,
   pop: () => [
-    `Broad uptrend: ${Math.round(100 * ON)}% or more of coins in uptrend, until ${OFF_DAYS} days under. Marks: greed, Fear & Greed ${GREED}+ in ${LOOKBACK} days; traders long, ${Math.round(100 * CROWD)}%+ long; typical coin weakening (median z ${Z_TURN} under its high); rolled over, coins in uptrend ${Math.round(100 * ROLL)} below the high (say 80% to 60%).`,
+    `Broad uptrend: ${Math.round(100 * ON)}% or more of coins in uptrend, until ${OFF_DAYS} days under. Marks: greed, Fear & Greed ${GREED}+ in ${LOOKBACK} days; traders long, ${Math.round(100 * CROWD)}%+ long; rally fading (the typical coin's score ${Z_TURN} under its high); rolled over, coins in uptrend ${Math.round(100 * ROLL)} below the high (say 80% to 60%).`,
     "Since 2021 the typical coin weakened about a month before the roll-over (10 of 10 runs with both). With recent greed, the typical coin did worse in a run's third month than its first two (3 cases). Context, not a signal.",
   ],
   down: age => `Broad downturn, day ${age}`,
   low: (v, d) => `low ${v} on ${d}`,
   downLonger: (k, n) => `longer than ${k} of ${n} past downturns`,
-  downMarks: { fear: "Extreme fear", short: "Traders mostly short", zup: "Typical coin recovering", turned: "Turned up" },
+  downMarks: { fear: "Extreme fear", short: "Traders mostly short", zup: "Selling easing", turned: "Turned up" },
   downDay: age => `broad downturn, day ${age}`,
   downPop: () => [
-    `Broad downturn: from a broad uptrend's end until ${Math.round(100 * ON)}% of coins are in uptrend again. Marks: extreme fear, Fear & Greed ${FEAR} or less in ${LOOKBACK} days; traders mostly short, ${Math.round(100 * SHORT)}% or less long; typical coin recovering (median z ${Z_TURN} over its low); turned up, coins in uptrend ${Math.round(100 * ROLL)} above the downturn's low (say 22% to 42%).`,
+    `Broad downturn: from a broad uptrend's end until ${Math.round(100 * ON)}% of coins are in uptrend again. Marks: extreme fear, Fear & Greed ${FEAR} or less in ${LOOKBACK} days; traders mostly short, ${Math.round(100 * SHORT)}% or less long; selling easing (the typical coin's score ${Z_TURN} over its low); turned up, coins in uptrend ${Math.round(100 * ROLL)} above the downturn's low (say 22% to 42%).`,
     "Since 2021, extreme fear early in a downturn came before more falls; two to three months in, before the best months (5 downturns). Context, not a signal.",
   ],
 };
@@ -250,8 +250,8 @@ const n0 = v => Math.round(v);
 export const MCOPY = {
   cooling: { title: "Market heat cooling", body: (f, at) => `Market heat fell from ${n0(f.v)} (${f.d}) to ${n0(at)}. Market heat is the average of coins in uptrend, Fear & Greed and the share of profitable traders long, each 0-100.` },
   lifting: { title: "Market heat lifting", body: (f, at) => `Market heat rose from ${n0(f.v)} (${f.d}) to ${n0(at)}. Market heat is the average of coins in uptrend, Fear & Greed and the share of profitable traders long, each 0-100.` },
-  zdown: { title: "Typical coin weakening", body: () => `The typical coin has fallen back toward its own average price (median z ${Z_TURN} under its high). In all 10 broad uptrends since 2021 with both marks, this came about a month before the roll-over.` },
-  zup: { title: "Typical coin recovering", body: () => `The typical coin has climbed back toward its own average price (median z ${Z_TURN} over its low). In all 7 downturns since 2021 with both marks, this came before the uptrend share turned up.` },
+  zdown: { title: "Rally fading", body: () => "Coins are less stretched above their own trend than they were. Since 2021 this has usually come before fewer coins were in uptrend, often by about a month." },
+  zup: { title: "Selling easing", body: () => "Coins are less stretched below their own trend than they were. Since 2021 this has come before each return to a broad uptrend, sometimes by days, sometimes by months. Prices did not reliably rise." },
   rolled: { title: "Uptrend share rolled over", body: (f, at) => `Coins in uptrend fell from ${n0(f.v)}% at this broad uptrend's high (${f.d}) to ${n0(at)}%.` },
   turned: { title: "Uptrend share turned up", body: (f, at) => `Coins in uptrend rose from ${n0(f.v)}% at this downturn's low (${f.d}) to ${n0(at)}%.` },
   netcount: { title: "Counted by net exposure from here", body: () => "From this day a short covered by the same coin held on Hyperliquid spot (or staked HYPE) is a funding trade and is left out, so the count steps here." },

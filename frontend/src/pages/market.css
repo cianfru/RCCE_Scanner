@@ -288,3 +288,53 @@
 .mt-spark-now{fill:none;stroke:var(--t-accent);stroke-width:2;}
 .mt-tile{position:relative;}
 .mt-tile:hover{z-index:5;}
+
+/* Stages: the market as a whole by stretch. One colour a stage: building, fading, selling off, easing */
+.ms{--s0:var(--t-accent);--s1:#f2b056;--s2:#f28484;--s3:#86bdf7;padding-top:4px;}
+[data-theme="light"] .ms{--s1:#b45309;--s2:#c93636;--s3:#1d6fb8;}
+.ms .is-s0{--s:var(--s0);}.ms .is-s1{--s:var(--s1);}.ms .is-s2{--s:var(--s2);}.ms .is-s3{--s:var(--s3);}
+.ms svg{display:block;touch-action:pan-y;user-select:none;-webkit-user-select:none;}
+.ms section{margin-top:30px;}
+.ms-stage{display:flex;align-items:center;gap:8px;}
+.ms-stage h2{margin:0;font:600 clamp(32px,8.5vw,48px)/1.04 var(--font-geist-sans),sans-serif;letter-spacing:-.025em;color:var(--t-text1);}
+.ms-sum{margin:8px 0 0;max-width:52ch;font:400 16px/1.5 var(--font-geist-sans),sans-serif;color:var(--t-text2);}
+.ms-sum b,.ms-compare b,.ms-facts b{font:600 1em var(--font-geist-mono),monospace;color:var(--t-text1);}
+.ms-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:18px 0 0;padding:0;list-style:none;}
+.ms-steps li{padding-top:7px;border-top:3px solid color-mix(in srgb,var(--s) 35%,transparent);font:500 13px/1.25 var(--font-geist-sans),sans-serif;color:var(--t-text3);}
+.ms-steps li.is-on{border-color:var(--s);font-weight:600;color:var(--t-text1);}
+.ms-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:20px;border-bottom:1px solid var(--t-border);}
+.ms-bar select{appearance:none;-webkit-appearance:none;min-height:44px;max-width:60%;padding:0 22px 0 0;border:0;background:linear-gradient(45deg,transparent 50%,var(--t-text3) 50%) calc(100% - 9px) 20px/5px 5px no-repeat,linear-gradient(-45deg,transparent 50%,var(--t-text3) 50%) calc(100% - 4px) 20px/5px 5px no-repeat;font:500 16px var(--font-geist-sans),sans-serif;color:var(--t-text1);cursor:pointer;}
+.ms-bar option{background:var(--t-bg);color:var(--t-text1);}
+.ms-day{display:inline-flex;align-items:center;gap:12px;font:500 13px var(--font-geist-mono),monospace;color:var(--t-text2);white-space:nowrap;}
+.ms-compare{min-height:3em;margin:10px 0 0;max-width:68ch;font:400 15px/1.5 var(--font-geist-sans),sans-serif;color:var(--t-text2);}
+.ms-compare em{display:block;margin-top:2px;font-style:normal;color:var(--t-text3);}
+.ms .ms-bar + .ms-compare + section{margin-top:14px;}
+.ms-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 18px;margin-bottom:6px;}
+.ms-head h3{display:inline-flex;align-items:center;gap:6px;margin:0;font:600 16px/1.3 var(--font-geist-sans),sans-serif;color:var(--t-text1);}
+.ms-note{margin:16px 0;font:500 13px var(--font-geist-sans),sans-serif;color:var(--t-text3);}
+.ms-word{font:500 12px var(--font-geist-sans),sans-serif;fill:var(--t-text3);}
+.ms-word.is-strong{font-weight:600;fill:var(--t-text1);}
+.ms-dots{cursor:pointer;}
+.ms-fill circle{fill:var(--s);opacity:.85;}
+.ms-fill.is-dim circle{opacity:.45;}
+.ms-mine{fill:var(--t-text1);stroke:var(--t-bg);stroke-width:1.5;}
+.ms-now{stroke:var(--t-text1);stroke-width:1.5;}
+.ms-now.is-dashed{stroke-width:1;stroke-dasharray:3 3;}
+.ms-time{cursor:ew-resize;}
+.ms-time:focus{outline:none;}.ms-time:focus-visible{outline:2px solid var(--t-accent);outline-offset:2px;}
+.ms-area{fill:var(--s);opacity:.28;}
+.ms-line{fill:none;stroke:var(--s);stroke-width:2;stroke-linejoin:round;}
+.ms-coin{fill:none;stroke:var(--t-text1);stroke-width:1.5;opacity:.9;}
+.ms-at{fill:var(--s);stroke:var(--t-bg);stroke-width:2;}
+.ms-price{fill:none;stroke:var(--t-text1);stroke-width:1.8;stroke-linejoin:round;}
+.ms-fit{stroke:var(--t-accent);stroke-width:2.6;}
+.ms-gap{stroke:var(--s1);stroke-width:3;}
+.ms-gap-word{font:600 13px var(--font-geist-sans),sans-serif;fill:var(--s1);paint-order:stroke;stroke:var(--t-bg);stroke-width:5px;stroke-linejoin:round;}
+.ms-key{display:inline-flex;gap:14px;font:500 12.5px var(--font-geist-sans),sans-serif;color:var(--t-text2);}
+.ms-key i{display:inline-flex;align-items:center;gap:6px;font-style:normal;}
+.ms-key i::before{content:"";width:15px;height:2.5px;background:var(--k);}
+.ms-key .is-price{--k:var(--t-text1);}.ms-key .is-line{--k:var(--t-accent);}.ms-key .is-gap{--k:var(--s1);}
+.ms-facts{display:flex;flex-wrap:wrap;gap:4px 28px;margin:10px 0 0;font:500 13.5px var(--font-geist-sans),sans-serif;color:var(--t-text2);}
+.ms-facts b{font-size:17px;}
+.mc-legend .mc-trend{color:var(--t-accent);}
+.mch-more{display:inline-block;margin-top:18px;}

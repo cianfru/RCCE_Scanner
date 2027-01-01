@@ -8,9 +8,11 @@ import { BCOPY, COLD, COUNTING_CHANGES, CROWD, GREED, HCOPY, HOT, INDICATORS, MC
          zoneOf } from "../utils/marketHeat.js";
 import { RANGES, dayDate, kUsd, usd } from "../utils/marketHistory.js";
 import { deriveRows } from "../utils/deriveWallets.js";
+import { SCOPY, versusNow } from "../utils/marketStretch.js";
 
-// The market history page's Chart view: one large BTC chart in the manner of a trading terminal. Indicators sit on the
-// price (the weekly band, broad uptrends shaded, hot and cold days) or in panes of their own under it, with the marks
+// The market history page's Chart view: one large chart in the manner of a trading terminal. Its price is the average coin
+// with its trend line (owner, 1 January 2027: the marks are about all coins, so BTC was the wrong anchor), or BTC when
+// picked, on the slim strip and while the average coin has not loaded. Indicators sit on the price (BTC's weekly band, broad uptrends shaded, hot and cold days) or in panes of their own under it, with the marks
 // on the pane they describe (the Uptrend share's turns and the typical coin's on Uptrend share, heat turns on Market heat) (Uptrend share, taller, Fear & Greed, the wallet groups, Market
 // heat...), all on one time axis;
 // drag and scroll to move and zoom, the range buttons to jump. Each pane names its indicator and its value at the
@@ -138,6 +140,7 @@ export default function MarketChart({ rows, indicators, range, slim = false }) {
     return { series, heat: new Map(series.map(s => [s.day, s])), turns: heatTurns(series), derive: dmap, broad: broadRuns(rows) };
   }, [rows, derive]);
   const panes = indicators.filter(k => PANES[k] || COMBOS[k]);
+  const onBtc = slim || indicators.includes("btc") || !rows.some(r => r.avg);
   const mainH = slim ? SLIM_H() : MAIN_H();
   const height = mainH + panes.reduce((a, k) => a + paneH(k), 0);
 
@@ -179,9 +182,17 @@ export default function MarketChart({ rows, indicators, range, slim = false }) {
       }
     }
     const usdFormat = { type: "custom", formatter: v => kUsd(v) };
-    const btc = chart.addSeries(LineSeries, { color: p.text1, lineWidth: 2, priceLineVisible: false, priceFormat: usdFormat }, 0);
-    btc.setData(rows.filter(r => r.btc > 0).map(r => ({ time: t(r.day), value: r.btc })));
-    if (indicators.includes("band")) {
+    if (!onBtc) {
+      const format = { type: "custom", minMove: 0.0001, formatter: versusNow };
+      const line = chart.addSeries(LineSeries, { color: p.accent, lineWidth: 2, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false, priceFormat: format }, 0);
+      line.setData(rows.filter(r => r.avg?.trend > 0).map(r => ({ time: t(r.day), value: r.avg.trend })));
+      const avg = chart.addSeries(LineSeries, { color: p.text1, lineWidth: 2, priceLineVisible: false, priceFormat: format }, 0);
+      avg.setData(rows.filter(r => r.avg?.v > 0).map(r => ({ time: t(r.day), value: r.avg.v })));
+    } else {
+      const btc = chart.addSeries(LineSeries, { color: p.text1, lineWidth: 2, priceLineVisible: false, priceFormat: usdFormat }, 0);
+      btc.setData(rows.filter(r => r.btc > 0).map(r => ({ time: t(r.day), value: r.btc })));
+    }
+    if (onBtc) {
       for (const k of ["bandLo", "bandHi"]) {
         const b = chart.addSeries(LineSeries, { color: hexA(p.accent, 0.55), lineWidth: 1, lastValueVisible: false, priceLineVisible: false,
           crosshairMarkerVisible: false, priceFormat: usdFormat }, 0);
@@ -342,7 +353,7 @@ export default function MarketChart({ rows, indicators, range, slim = false }) {
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => requestAnimationFrame(place)) : null;
     ro?.observe(el);
     return () => { cancelAnimationFrame(raf); ro?.disconnect(); };
-  }, [rows, ctx, indicators.join(","), mode, slim]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rows, ctx, indicators.join(","), mode, slim, onBtc]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (chartRef.current) setRange(chartRef.current, rows, range); }, [range]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { chartRef.current?.remove(); chartRef.current = null; }, []);
@@ -360,8 +371,9 @@ export default function MarketChart({ rows, indicators, range, slim = false }) {
     <div ref={box} className="mc-chart" style={{ height }} />
     {tip && <MarkTip tip={tip} width={box.current?.clientWidth || 0} />}
     <div className="mc-legend" style={{ top: tops[0] ?? 0 }}>
-      <b>BTC</b><span>{usd(r.btc)}</span>
-      {indicators.includes("band") && r.bandLo > 0 && <i>band {kUsd(r.bandLo)}–{kUsd(r.bandHi)}</i>}
+      {onBtc ? <><b>BTC</b><span>{usd(r.btc)}</span></>
+        : <><b>{SCOPY.average}</b>{r.avg?.gap != null && <span className="mc-trend">{SCOPY.fromLine(r.avg.gap)}</span>}</>}
+      {onBtc && r.bandLo > 0 && <i>band {kUsd(r.bandLo)}–{kUsd(r.bandHi)}</i>}
       {inRun && <em className="mc-run">{BCOPY.day(inRun.age + 1)}{inRun.rolled ? ` · ${BCOPY.marks.rolled.toLowerCase()}` : ""}</em>}
       {inDown && <em className="mc-down">{BCOPY.downDay(inDown.age + 1)}{inDown.turned ? ` · ${BCOPY.downMarks.turned.toLowerCase()}` : ""}</em>}
       {heat && indicators.includes("zones") && zoneOf(heat.heat) && <em className={`mc-zone is-${zoneOf(heat.heat)}`}>{zoneOf(heat.heat) === "hot" ? "hot day" : "cold day"}</em>}

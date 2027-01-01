@@ -241,14 +241,17 @@ async def update(now: Optional[float] = None) -> int:
     except Exception as exc:
         logger.warning("Market history: band-model marks skipped (%s)", exc)
         marks_due = False
+    import market_stretch
+    whole_due = market_stretch.last_day() != yesterday       # the market as a whole (market_stretch.py), once a day
     added = 0
     async with aiohttp.ClientSession() as session:
-        if missing or backfill or stretch_missing or marks_due:
+        if missing or backfill or stretch_missing or marks_due or whole_due:
             sem = asyncio.Semaphore(FETCH_CONCURRENCY)
             per_day: Dict[int, Dict[str, tuple]] = {d: {} for d in missing}
             per_stretch: Dict[int, Dict[str, dict]] = {d: {} for d in stretch_missing}
             filled: Dict[int, Dict[str, float]] = {d: {} for d in backfill}
             per_marks: Dict[str, dict] = {}
+            per_closes: Dict[str, Dict[int, float]] = {}
 
             async def one(pair):
                 async with sem:
@@ -257,6 +260,8 @@ async def update(now: Optional[float] = None) -> int:
                     rows = await asyncio.to_thread(day_rows, kl, missing, seed["window"], seed["min_bars"])
                     for day, v in rows.items():
                         per_day[day][pair] = v
+                if whole_due and kl and len(kl) >= seed["min_bars"]:
+                    per_closes[pair] = {int(r[0]) // DAY_MS: float(r[4]) for r in kl}
                 for day, c in day_closes(kl, list(backfill), seed["min_bars"]).items():
                     filled[day][pair] = c
                 if stretch_missing and kl:
@@ -278,6 +283,11 @@ async def update(now: Optional[float] = None) -> int:
             for day, n in backfill.items():
                 if len(filled[day]) >= 0.9 * n:              # a partial fetch is retried on the next update
                     _closes[day] = filled[day]
+            if whole_due:
+                try:                                         # never blocks the market rows; a thin run is retried
+                    await asyncio.to_thread(market_stretch.update, per_closes, yesterday)
+                except Exception as exc:
+                    logger.warning("Market stretch: not built (%s)", exc)
             stretch_added = 0
             for day in stretch_missing:
                 import band_stretch

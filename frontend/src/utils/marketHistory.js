@@ -309,7 +309,8 @@ function liveLine(live, show) {
 export const COPY = {
   title: "Market history",
   close: "Close",
-  tabs: { cycles: "Cycles", breadth: "Uptrend share", positioning: "Positioning", fear: "Fear & Greed", chart: "Chart" },
+  uptrendMore: "Uptrend share: what followed similar days, past episodes",
+  tabs: { stages: "Stages", cycles: "Cycles", breadth: "Uptrend share", positioning: "Positioning", fear: "Fear & Greed", chart: "Chart" },
   loading: "Loading history…",
   unavailable: "History is unavailable right now.",
   empty: "No history in this range.",

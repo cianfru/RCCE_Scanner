@@ -4471,6 +4471,24 @@ async def market_history_spark():
         return JSONResponse({"detail": "Market history seed missing from this deploy"}, status_code=503)
 
 
+@app.get("/api/market-stretch")
+async def market_stretch_view():
+    """Every coin's stretch score by day, the average coin, and the share of coins under their trend line (market_stretch.py)."""
+    import market_stretch
+    v = market_stretch.view()
+    return v if v else JSONResponse({"detail": "Not built yet"}, status_code=503)
+
+
+@app.get("/api/market-stretch/coin/{coin}")
+async def market_stretch_coin(coin: str):
+    """One coin's daily closes over the same days, for its own trend line."""
+    import market_stretch
+    c = market_stretch.coin(coin[:20])
+    if not c:
+        raise HTTPException(status_code=404, detail="No such coin")
+    return c
+
+
 @app.get("/api/market-history/wallets")
 async def market_history_positioning():
     """Smart money, whales and profitable traders: long and short at each daily close, rebuilt days then recorded

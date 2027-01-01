@@ -95,7 +95,7 @@ export default function MarketToday({ data, rows, onPick, onHoverCycle }) {
     return { key, v: r ? scale * r.v : null, title: r ? `${words} (${dayDate(r.day, false)}): ${Math.round(scale * r.v)}%` : null };
   });
   return <div className="mt">
-    {share != null && <Tile label="Coins in uptrend" tab="breadth" onPick={onPick} aria={`${pct(share)} of coins in uptrend. Open the Uptrend share tab`}
+    {share != null && <Tile label="Coins in uptrend" tab="chart" onPick={onPick} aria={`${pct(share)} of coins in uptrend. Open the Chart tab`}
       info={<Info title="Coins in uptrend" paras={[
         "The share of coins the engine calls Uptrend on their daily close. At 55% or more the market is in a broad uptrend (risk-on).",
         "The thin marks show yesterday (1d) and a week ago (1w).",
@@ -112,7 +112,7 @@ export default function MarketToday({ data, rows, onPick, onHoverCycle }) {
       <Lengths c={c} onHover={onHoverCycle} />
       <em>{CYCOPY.sooner(c.sooner, c.past.length, c.kind)}</em>
     </Tile>}
-    {fg && <Tile label="Fear & Greed" tab="fear" onPick={onPick} aria={`Fear and Greed ${fg.v}. Open its tab`}
+    {fg && <Tile label="Fear & Greed" tab="chart" onPick={onPick} aria={`Fear and Greed ${fg.v}. Open the Chart tab`}
       info={<Info title="Fear & Greed" paras={[`The crypto Fear & Greed index, one reading a day: 0 is extreme fear, 100 extreme greed. The lines sit at 25 and 75. This reading: ${dayDate(fg.day)}.`]} />}>
       <strong>{fg.v}</strong>
       <Bar v={fg.v} marks={[25, 75]} tone="orange" label={`Fear and Greed ${fg.v} of 100; lines at 25 and 75`} />
