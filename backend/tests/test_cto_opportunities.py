@@ -168,7 +168,7 @@ class ChartRouteTests(unittest.TestCase):
         source=Path(__file__).resolve().parents[1]/'main.py'
         node=next(n for n in ast.parse(source.read_text()).body if isinstance(n,ast.AsyncFunctionDef) and n.name=='chart_data')
         node.decorator_list=[]
-        scope={'Query':lambda value,**kw:value,'time':time,'HTTPException':RuntimeError,
+        scope={'Query':lambda value,**kw:value,'time':time,'asyncio':asyncio,'HTTPException':RuntimeError,
                'logger':__import__('logging').getLogger('test')}
         exec(compile(ast.Module(body=[node],type_ignores=[]),str(source),'exec'),scope)
         data=candles(700);weekly=candles(100,'1w');asof=data['timestamp'][-1]/1000+1

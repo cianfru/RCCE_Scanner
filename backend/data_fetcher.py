@@ -955,13 +955,14 @@ async def _fetch_ohlcv_hyperliquid(
     symbol: str,
     timeframe: str,
     limit: Optional[int] = None,
+    consumer: str = "scanner",
 ) -> Optional[dict]:
     """Fetch OHLCV from Hyperliquid (creates its own session — for single calls)."""
     coin = _hl_coin_name(symbol)
     try:
         timeout = aiohttp.ClientTimeout(total=15)
         async with aiohttp.ClientSession(timeout=timeout) as session:
-            return await _fetch_hl_candles(session, coin, timeframe, limit)
+            return await _fetch_hl_candles(session, coin, timeframe, limit, consumer)
     except HLRateLimited:
         raise
     except Exception as exc:
@@ -1067,6 +1068,7 @@ async def fetch_ohlcv(
     *,
     offline: bool = False,
     closed_only: bool = False,
+    consumer: str = "scanner",
 ) -> Optional[dict]:
     """Fetch OHLCV data for a single *symbol*.
 
@@ -1079,6 +1081,7 @@ async def fetch_ohlcv(
     offline: the stored series only, no request (the first scan pass after a restart).
     closed_only: the caller reads closed bars only, so a series that already holds every closed
     bar is not read again (the scanner's weekly input).
+    consumer: whose share of the Hyperliquid budget pays ("view": someone is waiting, no queue).
     """
     if timeframe not in SUPPORTED_TIMEFRAMES:
         logger.error("Unsupported timeframe '%s'. Use one of %s", timeframe, SUPPORTED_TIMEFRAMES)
@@ -1123,7 +1126,7 @@ async def fetch_ohlcv(
             data = None
     else:
         try:
-            data = await _fetch_ohlcv_hyperliquid(symbol, timeframe, fetch_limit)
+            data = await _fetch_ohlcv_hyperliquid(symbol, timeframe, fetch_limit, **({} if consumer == "scanner" else {"consumer": consumer}))
         except HLRateLimited:
             # Hyperliquid is limiting this IP, not missing the market: keep the stored series
             # (no CEX fallback, which would also mark the symbol CCXT-only).
@@ -1152,6 +1155,29 @@ async def fetch_ohlcv(
     _cache.put(symbol, timeframe, merged)
 
     return merged
+
+
+VIEW_WAIT_S = 1.0              # how long an opened chart waits for the newest candle when older ones are stored
+_view_reads: Dict[tuple, asyncio.Future] = {}
+
+
+async def fetch_for_view(symbol: str, timeframe: str, limit: Optional[int] = None) -> Optional[dict]:
+    """fetch_ohlcv for a page someone is looking at: it does not queue behind the scan for the Hyperliquid
+    budget, and when a fresh read takes longer than VIEW_WAIT_S the stored series is returned while the
+    read finishes for the next view. Views of the same series share one read."""
+    key = (symbol, timeframe)
+    task = _view_reads.get(key)
+    if task is None:
+        task = _view_reads[key] = asyncio.ensure_future(fetch_ohlcv(symbol, timeframe, limit=limit, consumer="view"))
+        # Also retrieves a failure nobody waited for, so it is not logged as unhandled.
+        task.add_done_callback(lambda t: (_view_reads.pop(key, None), t.cancelled() or t.exception()))
+    stored = _ohlcv_store.get(symbol, timeframe)
+    if stored is None or (timeframe != "1w" and len(stored.get("timestamp", ())) < 50):      # a young coin has few weeks
+        return await asyncio.shield(task)
+    done, _ = await asyncio.wait({task}, timeout=VIEW_WAIT_S)
+    if not done or task.cancelled() or task.exception() is not None or task.result() is None:
+        return stored
+    return task.result()
 
 
 def fallback_consistent(symbol: str, timeframe: str, data: dict,
