@@ -94,3 +94,40 @@ def test_rows_that_could_not_be_written_are_recorded_again(tmp_path):
     j.write_later().result(10)
     assert j.db.execute("SELECT COUNT(*) FROM transitions").fetchone()[0] == 1
     j.close()
+
+
+def test_coverage_counts_through_the_index_and_matches_the_table(tmp_path):
+    st = Store(str(tmp_path / "c.db"))
+    put = lambda ts, c, s: st.db.execute("INSERT INTO cohort_snapshots (ts, dimension, cohort, symbol, data) VALUES (?,?,?,?,'{}')",
+                                         (ts, "pnl", c, s))
+    assert st.coverage() == {"since": None, "readings": 0, "symbol_readings": 0}
+    for ts in (100, 200, 300):
+        for c in ("A", "B"):
+            put(ts, c, "")
+    for ts in (100, 300):
+        put(ts, "A", "BTC")
+        put(ts, "B", "SOL")
+    assert st.coverage() == {"since": 100, "readings": 3, "symbol_readings": 2}
+    plans = [r[3] for r in st.db.execute("EXPLAIN QUERY PLAN SELECT ts FROM cohort_snapshots INDEXED BY idx_cs_series "
+                                         "WHERE dimension = 'pnl' AND cohort = 'A' AND symbol = ''")]
+    assert any("COVERING INDEX" in p for p in plans)
+
+
+def test_the_cohort_routes_read_the_store_off_the_loop(tmp_path, monkeypatch):
+    import cohorts.sweeper as mod
+    import main
+    w = Watched(Store(str(tmp_path / "c.db")))
+    monkeypatch.setattr(mod, "_store", w)
+    main._COIN_POS_CACHE.clear()
+
+    async def go():
+        await main.cohorts_latest(None, None)
+        await main.cohorts_status()
+        await main.cohorts_divergence(None)
+        await main.cohorts_history("pnl", None, None, 30)
+        await main.coin_positioning("BTC", 30)
+        await main.coin_positioning_recent("BTC", 24)
+    asyncio.run(go())
+    assert {"latest_ts", "coverage", "runs", "history_all", "coin_history", "recent_history"} <= set(w.threads)
+    assert all(threading.get_ident() not in ids for ids in w.threads.values()), w.threads
+    main._COIN_POS_CACHE.clear()

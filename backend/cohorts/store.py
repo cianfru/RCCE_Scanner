@@ -114,6 +114,7 @@ class Store:
         if os.path.dirname(self.path):
             os.makedirs(os.path.dirname(self.path), exist_ok=True)
         self._local = threading.local()
+        self._coverage = None                 # (latest reading, coverage())
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(_SCHEMA)
         cols = {r[1] for r in self.db.execute("PRAGMA table_info(wallets)")}
@@ -267,10 +268,24 @@ class Store:
         return out
 
     def coverage(self) -> dict:
-        """When collection started and how many all-market and per-symbol readings exist."""
-        first, n_all = self.db.execute("SELECT MIN(ts), COUNT(DISTINCT ts) FROM cohort_snapshots WHERE symbol = ''").fetchone()
-        n_sym = self.db.execute("SELECT COUNT(DISTINCT ts) FROM cohort_snapshots WHERE symbol != ''").fetchone()[0]
-        return {"since": first, "readings": n_all or 0, "symbol_readings": n_sym or 0}
+        """When collection started and how many all-market and per-symbol readings exist, counted at most
+        once per new reading. Through idx_cs_series, one cohort at a time: counting over the table read
+        all of it, a minute on a slow disk. BTC and ETH stand for the per-symbol readings (the largest
+        positions are stored at every 4h close, and those two are always among them)."""
+        latest = self.latest_ts()
+        if self._coverage and self._coverage[0] == latest:
+            return dict(self._coverage[1])
+        series = self.db.execute("SELECT DISTINCT dimension, cohort FROM cohort_snapshots WHERE ts IN (?, ?)",
+                                 (latest, self.latest_symbol_ts())).fetchall()
+
+        def times(symbol: str) -> set:
+            return {r[0] for d, c in series for r in self.db.execute(
+                "SELECT ts FROM cohort_snapshots INDEXED BY idx_cs_series WHERE dimension = ? AND cohort = ? AND symbol = ?",
+                (d, c, symbol))}
+        every = times("")
+        out = {"since": min(every, default=None), "readings": len(every), "symbol_readings": len(times("BTC") | times("ETH"))}
+        self._coverage = (latest, out)
+        return dict(out)
 
     def symbols_at(self, ts: int) -> List[str]:
         return [r[0] for r in self.db.execute(
