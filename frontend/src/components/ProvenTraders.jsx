@@ -67,7 +67,7 @@ export default function ProvenTraders({ data }) {
     <header className="pv-head">
       <h2>Proven traders</h2>
       <HelpTip title="Proven traders" width={360}>
-        <p>{data.traders} of Hyperliquid's most profitable accounts: $1M or more made all time, a $500K account, active this month, market makers left out. The list is reviewed monthly, not daily.</p>
+        <p>{data.traders} of Hyperliquid's most profitable accounts: $1M or more made all time, a $500K account, active this month. Market makers and accounts that trade almost non-stop are left out. The list is reviewed monthly, not daily.</p>
         <p>Only positions of $100K or more count. A short covered by the same coin held on Hyperliquid is left out.</p>
         <p>This shows how they are positioned. In our tests, no group of traders worked as a signal.</p>
       </HelpTip>
