@@ -50,7 +50,7 @@ def test_view_encodes_scores_and_coin_gives_closes():
     new = v["scores"][v["coins"].index("NEW")]
     assert len(new) == 400 and new[:349] == "!" * 349 and "!" not in new[349:]
     c = ms.coin("c07")
-    assert len(c["closes"]) == 700 and c["first"] == LAST - 699 and abs(c["closes"][-1] / w["C07USDT"][LAST] - 1) < 1e-4
+    assert len(c["closes"]) == 990 and c["first"] == LAST - 989 and abs(c["closes"][-1] / w["C07USDT"][LAST] - 1) < 1e-4
     assert ms.coin("NEW")["first"] == LAST - 249 and ms.coin("NOPE") is None
     assert 0 <= v["below"][-1] <= 100 and 0 <= v["up"][-1] <= 100
 
@@ -62,6 +62,16 @@ def test_kept_on_disk_and_too_few_coins_keep_the_last_build():
     ms.reset()
     assert ms.view() == before
     assert ms.update(world(n=20), LAST + 1) is False and ms.last_day() == LAST
+
+
+def test_a_file_with_fewer_days_is_dated_right_and_built_again(monkeypatch):
+    w = world()
+    monkeypatch.setattr(ms, "PRICE_DAYS", 700)
+    assert ms.update(w, LAST) and ms.last_day() == LAST
+    monkeypatch.setattr(ms, "PRICE_DAYS", 990)
+    c = ms.coin("C07")
+    assert ms.last_day() is None and ms.view()["last"] == LAST
+    assert c["first"] == LAST - 699 and abs(c["closes"][0] / w["C07USDT"][LAST - 699] - 1) < 1e-4
 
 
 def test_average_coin_is_the_trimmed_mean_move():
