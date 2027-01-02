@@ -9,7 +9,7 @@ export function points(group, measure) {
 }
 
 // The 4h close a stored reading describes. Profitable traders are stored at the close itself;
-// the wallet sweep stores the first snapshot after a close (some minutes into the next 4h).
+// proven traders by the first hourly reading after it (20 minutes into the next 4h).
 const H4 = 4 * 3600;
 export function closeOf(t, group) {
   return group === "profitable" ? Math.round(t / H4) * H4 : Math.floor(t / H4) * H4;
@@ -36,7 +36,7 @@ export function candleBars(series, measure, tfSec, candleTimes, group = "profita
 
 // The last n slots of slotS seconds ending with the one that holds endT, oldest first: each
 // {t (slot start), at, long, short, live} or {t} when none. A recorded row is taken at the first
-// sweep after a half hour and describes the slot that just ended there (as the 4h pane places a
+// reading after a slot ends and describes the slot that just ended there (as the 4h pane places a
 // reading after a close); the live reading stays in the slot that holds it. The latest wins.
 export function slotBars(series, measure, slotS, endT, n) {
   const first = Math.floor(endT / slotS) * slotS - (n - 1) * slotS;

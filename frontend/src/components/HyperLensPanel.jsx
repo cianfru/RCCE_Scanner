@@ -1,5 +1,4 @@
 import Tabs from "./Tabs.jsx";
-import CohortsView from "./CohortsView.jsx";
 import ProvenTradersView from "./ProvenTraders.jsx";
 import PositioningView from "./PositioningView.jsx";
 import FollowingView from "./FollowingView.jsx";
@@ -1587,13 +1586,12 @@ const MAIN_TABS = [
 ];
 const MORE_TABS = [
   { key: "heatmap", label: "Lean", title: "Size-weighted long/short lean per symbol" },
-  { key: "cohorts", label: "Cohorts", title: "How groups of wallets lean, now and over time" },
   { key: "positioning", label: "Positioning", title: "Where tracked traders are positioned, next to the engine's reading" },
 ];
 const VIEW_TABS = [...MAIN_TABS, ...MORE_TABS];
 const MORE_KEYS = new Set(MORE_TABS.map(v => v.key));
 
-// Consensus, Proven, Following and Leaderboard, then "More views", which opens a second row with the other three.
+// Consensus, Proven, Following and Leaderboard, then "More views", which opens a second row with the other two.
 // The row stays open while one of them is the view.
 function TabSwitcher({ active, onChange }) {
   const inMore = MORE_KEYS.has(active);
@@ -1870,8 +1868,7 @@ export default function HyperLensPanel({ isMobile }) {
         style={{ display: "block", textAlign: "right", margin: "0 2px 4px" }} />}
 
       {/* Main content */}
-      {/* Cohorts reads the sweep's own tables, so it does not wait for HyperLens data. */}
-      {(tab === "consensus" && api ? summaryLoading : loading && tab !== "cohorts" && tab !== "proven" && tab !== "positioning" && tab !== "favorites" && tab !== "leaderboard") ? (
+      {(tab === "consensus" && api ? summaryLoading : loading && tab !== "proven" && tab !== "positioning" && tab !== "favorites" && tab !== "leaderboard") ? (
         <GlassCard style={{ padding: 0, overflow: "hidden" }}>
           <TableSkeleton rows={10} cols={isMobile ? 3 : 5} />
         </GlassCard>
@@ -1906,7 +1903,6 @@ export default function HyperLensPanel({ isMobile }) {
               isMobile={isMobile}
             />
           )}
-          {tab === "cohorts" && <CohortsView />}
           {tab === "proven" && <ProvenTradersView />}
           {tab === "positioning" && <PositioningView />}
         </GlassCard>

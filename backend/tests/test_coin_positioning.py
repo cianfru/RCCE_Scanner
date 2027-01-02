@@ -1,5 +1,6 @@
-"""The coin page's long/short record: cohort groups per coin, profitable traders, rebuild markers."""
+"""The coin page's long/short record: profitable and proven traders, rebuild markers."""
 import asyncio
+import json
 import os
 import sqlite3
 import time
@@ -7,73 +8,12 @@ from unittest import mock
 
 import pytest
 
-from cohorts.assign import Position, WalletState, aggregate, coin_groups, coin_groups_from_rows
 from cohorts.store import Store
 from cohorts.sweeper import Sweeper, TokenBucket
 
 
-def _w(addr, equity, pnl, *ps):
-    return WalletState(addr, equity, pnl, [Position(c, usd, long, 0.0) for c, usd, long in ps])
-
-
-STATES = [
-    _w("a", 2e6, 5e6, ("BTC", 300.0, True), ("ETH", 100.0, False)),     # winner and whale
-    _w("b", 200e3, 150e3, ("BTC", 50.0, False)),                         # winner
-    _w("c", 50e3, -20e3, ("BTC", 70.0, True), ("PURR", 5.0, True)),      # loser
-    _w("d", 3e6, 20e3, ("PURR", 9.0, False)),                            # whale only
-    _w("e", 500e3, 50e3),                                                # no position: not counted
-    _w("mm", 2e6, 5e6, *[(f"C{i}", 1.0, True) for i in range(30)]),      # market maker: excluded
-]
-
-
-def test_coin_groups_merge_cohorts_and_count_each_wallet_on_its_net_side():
-    g = coin_groups(STATES)
-    assert g["BTC"]["winners"] == [1, 1, 300.0, 50.0]
-    assert g["BTC"]["losers"] == [1, 0, 70.0, 0.0]
-    assert g["BTC"]["whales"] == [1, 0, 300.0, 0.0]
-    assert g["PURR"]["whales"] == [0, 1, 0.0, 9.0]
-    assert "winners" not in g["PURR"]
-    assert g[""]["winners"] == [1, 1, 300.0, 150.0]       # a net long over all coins, b short
-    assert "C0" not in g
-
-
-def test_groups_from_stored_cohort_rows_match_groups_from_states():
-    # The backfill path (from the 40-coin cohort rows) gives the same numbers for those coins.
-    rows = aggregate(STATES, now=1_000_000.0, top_symbols=40)
-    assert coin_groups_from_rows(rows) == coin_groups(STATES)
-
-
 def _store(tmp_path):
     return Store(str(tmp_path / "c.db"))
-
-
-def test_record_once_per_4h_candle_with_every_coin_and_a_time_marker(tmp_path):
-    st = _store(tmp_path)
-    sw = Sweeper(st, None, TokenBucket(6000))
-    bar = 14400 * 5000
-    sw.record_coin_groups(STATES, bar + 100)
-    sw.record_coin_groups(STATES, bar + 1900)               # same candle: not stored again
-    sw.record_coin_groups(STATES[:1], bar + 14400 + 60)     # next candle: only wallet a
-    times, vals = st.coin_history("PURR", 0)
-    assert times == [(bar + 100, 1), (bar + 14400 + 60, 1)]
-    assert list(vals) == [bar + 100]                         # nobody held PURR at the second time
-    assert vals[bar + 100][8:12] == (0, 1, 0, 9)             # whales: 1 short, $9
-    import cohorts.sweeper as mod
-    assert mod.live_coin_groups()[0] == bar + 14400 + 60
-
-
-def test_backfill_fills_the_40_coin_history_once_and_marks_it_partial(tmp_path):
-    st = _store(tmp_path)
-    t0 = 14400 * 5000 + 1260
-    st.write_snapshot(t0, aggregate(STATES, t0, top_symbols=1))    # only BTC kept, as the top-40 cut does
-    sw = Sweeper(st, None, TokenBucket(6000))
-    sw.record_coin_groups(STATES, t0 + 14400)
-    times, vals = st.coin_history("BTC", 0)
-    assert times == [(t0, 0), (t0 + 14400, 1)]
-    assert vals[t0][:4] == (1, 1, 300, 50)
-    times, vals = st.coin_history("PURR", 0)
-    assert list(vals) == [t0 + 14400]                        # PURR was outside the cut: not recorded at t0
-    assert st.backfill_coin_groups() == 0                     # only while empty
 
 
 @pytest.fixture
@@ -168,9 +108,9 @@ def test_coin_lean_zero_fills_closes_where_nobody_held_the_coin(hl_db):
     assert bars == [b, b + 14400] and vals == {b: (3, 1, 30.0, 5.0)}
 
 
-def test_endpoint_merges_both_records_and_appends_live_points(tmp_path, hl_db):
+def test_endpoint_merges_both_records_and_appends_live_points(hl_db, monkeypatch):
     from fastapi.testclient import TestClient
-    import cohorts.sweeper as mod
+    import proven_service
     import hl_intelligence as hl
     import main
     now = time.time()
@@ -180,23 +120,18 @@ def test_endpoint_merges_both_records_and_appends_live_points(tmp_path, hl_db):
     hp.save_trader_lean(bar, {"coin:ETH": {"long": 1, "short": 0, "long_usd": 1.0, "short_usd": 0.0}})
     hp.save_roster_rebuild(bar - 7200, ["a"])
     hp.save_roster_rebuild(bar - 3600, ["b", "c", "d", "e", "f", "g"])
-    old = mod._store
-    mod._store = _store(tmp_path)
+    rows = [[bar - 14400 + 1200, 2, 0, 9, 0], [bar + 1200 - 7200, 9, 9, 9, 9], [bar + 1200, 3, 1, 8, 4]]
+    monkeypatch.setattr(proven_service, "_coins", {"BTC": json.dumps(rows)})
     main._COIN_POS_CACHE.clear()
-    try:
-        sw = Sweeper(mod._store, None, TokenBucket(6000))
-        sw.record_coin_groups(STATES, now - 600)
-        live = {"BTC": {"long": 4, "short": 2, "long_usd": 40.0, "short_usd": 9.0}}
-        with mock.patch.object(main, "_profitable_live", return_value=live):
-            body = TestClient(main.app).get("/api/coin-positioning?coin=BTC/USDT&days=7").json()
-    finally:
-        mod._store = old
+    live = {"BTC": {"long": 4, "short": 2, "long_usd": 40.0, "short_usd": 9.0}}
+    with mock.patch.object(main, "_profitable_live", return_value=live):
+        body = TestClient(main.app).get("/api/coin-positioning?coin=BTC/USDT&days=7").json()
     p = body["groups"]["profitable"]
     assert body["coin"] == "BTC"
     assert p["t"][:2] == [bar - 14400, bar] and p["ln"] == [3, 0, 4] and p["su"] == [5, 0, 9]
     assert p["live"] is True
-    w = body["groups"]["winners"]
-    assert w["ln"] == [1] and w["lu"] == [300] and w["live"] is False   # the stored time is the latest
+    w = body["groups"]["proven"]                            # the first hourly reading after each close, then the latest
+    assert w["t"] == [bar - 13200, bar + 1200, bar + 1200] and w["ln"] == [2, 3, 3] and w["live"] is True
     assert body["rebuilds"] == [{"t": bar - 3600, "joined": 6, "left": 1, "note": None}]
     assert body["covered"] is True
 
@@ -206,7 +141,7 @@ def test_endpoint_cache_is_bounded_and_builder_dex_coins_are_not_covered(monkeyp
     import main
     main._COIN_POS_CACHE.clear()
     monkeypatch.setattr(main, "_coin_positioning_body",
-                        lambda c, d, now, record=None: {"coin": c, "days": d, "groups": {}, "rebuilds": [], "held": {}})
+                        lambda c, d, now: {"coin": c, "days": d, "groups": {}, "rebuilds": [], "held": {}})
     c = TestClient(main.app)
     for i in range(main._COIN_POS_CACHE_MAX + 10):
         assert c.get(f"/api/coin-positioning?coin=C{i}&days=7").json()["coin"] == f"C{i}"
@@ -215,48 +150,42 @@ def test_endpoint_cache_is_bounded_and_builder_dex_coins_are_not_covered(monkeyp
     assert c.get("/api/coin-positioning?coin=BTC&days=180").status_code == 422
 
 
-def test_recent_record_once_per_30_minutes_with_profitable_traders(tmp_path, monkeypatch):
-    import cohorts.sweeper as mod
+def test_recent_record_once_per_30_minutes(tmp_path):
     st = _store(tmp_path)
     sw = Sweeper(st, None, TokenBucket(6000))
     prof = {"BTC": {"long": 4, "short": 9, "long_usd": 40.0, "short_usd": 90.0}}
-    monkeypatch.setattr(mod, "_profitable_now", lambda: prof)
-    monkeypatch.setattr(st, "load_states", lambda now, age: STATES)
     s0 = 1800 * 1_000_000
-    sw.record_recent(s0 + 60)
-    sw.record_recent(s0 + 900)                       # same slot: not written again
-    monkeypatch.setattr(mod, "_profitable_now", lambda: None)   # HyperLens stale: a gap for them
-    sw.record_recent(s0 + 1800 + 60)
+    sw.record_recent(s0 + 60, prof)
+    sw.record_recent(s0 + 900, {})                   # same slot: not written again
+    sw.record_recent(s0 + 1800 + 60, None)           # HyperLens stale: a gap
     times, vals = st.recent_history("BTC", 0)
     assert times == [(s0 + 60, True), (s0 + 1860, False)]
-    assert vals[s0 + 60][:4] == (4, 9, 40, 90) and vals[s0 + 60][4:8] == (1, 1, 300, 50)
-    assert vals[s0 + 1860][:4] == (None, None, None, None)
-    times, vals = st.recent_history("PURR", 0)
-    assert vals[s0 + 60][:4] == (0, 0, 0, 0) and vals[s0 + 60][12:16] == (0, 1, 0, 9)
-    assert sw._states is None
+    assert vals == {s0 + 60: (4, 9, 40, 90)}
+    assert st.recent_history("PURR", 0) == (times, {})
 
 
 def test_recent_endpoint_marks_gaps_and_appends_live_points(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
     import cohorts.sweeper as mod
     import main
+    import proven_service
     old = mod._store
     mod._store = _store(tmp_path)
     main._COIN_POS_CACHE.clear()
     try:
         now = time.time()
         s0 = int(now // 1800) * 1800 - 3 * 1800
-        monkeypatch.setattr(mod, "_profitable_now", lambda: {"BTC": {"long": 4, "short": 9, "long_usd": 40.0, "short_usd": 90.0}})
-        mod._store.write_recent(s0, mod.coin_groups(STATES), mod._profitable_now())
-        mod._store.write_recent(s0 + 1800, mod.coin_groups(STATES), None)
+        mod._store.write_recent(s0, {"BTC": {"long": 4, "short": 9, "long_usd": 40.0, "short_usd": 90.0}})
+        mod._store.write_recent(s0 + 1800, None)
+        monkeypatch.setattr(proven_service, "_coins", {"BTC": json.dumps([[s0, 1, 1, 300, 50]])})
         monkeypatch.setattr(main, "_profitable_live", lambda: {"BTC": {"long": 5, "short": 8, "long_usd": 50.0, "short_usd": 80.0}})
-        monkeypatch.setattr(mod, "_live_coin_groups", None)
         body = TestClient(main.app).get("/api/coin-positioning/recent?coin=BTC&hours=24").json()
     finally:
         mod._store = old
     p = body["groups"]["profitable"]
     assert p["ln"] == [4, None, 5] and p["live"] is True
-    assert body["groups"]["winners"]["ln"] == [1, 1] and body["groups"]["winners"]["live"] is False
+    w = body["groups"]["proven"]
+    assert w["ln"] == [1, 1] and w["live"] is True and w["slot_s"] == 3600      # the latest is also the live point
     assert body["covered"] is True and body["slot_s"] == 1800
 
 

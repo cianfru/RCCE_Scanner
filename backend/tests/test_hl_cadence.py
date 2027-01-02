@@ -9,7 +9,7 @@ from unittest import mock
 
 import hl_cadence as cad
 from cohorts.store import PIN_ELITE, PIN_ROSTER, Store
-from cohorts.sweeper import SNAPSHOT_EVERY_S, Sweeper, TokenBucket
+from cohorts.sweeper import Sweeper, TokenBucket
 
 MIN = 60
 
@@ -111,7 +111,7 @@ class SweepCadenceTests(unittest.TestCase):
             st = Store(os.path.join(d, "c.db"))
             addrs = ["0xquiet", "0xbusy", "0xflat", "0xelite"]
             st.update_registry([(a, 500_000.0, 1e6) for a in addrs], now=0)
-            st.set_pinned(["0xelite"], elite=["0xelite"])
+            st.set_pinned(addrs, elite=["0xelite"])
             books = {"0xquiet": (500_000.0, [("BTC", 100_000.0, True, 1.0)]),
                      "0xbusy": (500_000.0, [("ETH", 50_000.0, True, 20.0)]),
                      "0xflat": (500_000.0, []),
@@ -141,24 +141,6 @@ class SweepCadenceTests(unittest.TestCase):
             self.assertEqual(gaps("0xflat")[:3], [10, 120, 120])               # flat: 2 h once settled
             self.assertTrue(all(g <= 15 for g in gaps("0xelite")))             # elite floor
             self.assertLess(len(reads["0xquiet"]), 6 * 60 / 30)                # fewer reads than every 30 min
-
-    def test_snapshot_every_30_minutes_not_every_tick(self):
-        with tempfile.TemporaryDirectory() as d:
-            st = Store(os.path.join(d, "c.db"))
-            st.update_registry([("0xa1", 500_000.0, 1e6)], now=0)
-            clk = Clock(14400 * 100 + 3600.0)
-            sw = self._sweeper(st, ScriptedSource({"0xa1": (500_000.0, [("BTC", 100_000.0, True, 1.0)])}), clk)
-            stamps = set()
-            for _ in range(12):                                               # one hour of 5-min ticks
-                asyncio.run(sw.run_once())
-                stamps.add(st.latest_ts())
-                clk.t += cad.TICK_S
-            self.assertEqual(len(stamps), 2)
-            a, b = sorted(stamps)
-            self.assertEqual(b - a, SNAPSHOT_EVERY_S)
-            rows = st.snapshot(b, symbol="")
-            self.assertTrue(rows and all(r["roster_version"] == cad.ROSTER_VERSION for r in rows))
-            self.assertEqual(rows[0]["wallets"], 1)                           # reading from up to an hour ago counts
 
     def test_old_database_starts_settled(self):
         import sqlite3

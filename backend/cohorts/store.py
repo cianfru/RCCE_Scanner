@@ -3,12 +3,12 @@
 wallets              registry from the leaderboard: all-time PnL, polling schedule (next_poll_at,
                      streak = readings in a row without a position change, pinned = HyperLens roster)
 wallet_state_latest  one row per wallet, overwritten each poll (no per-wallet history)
-cohort_snapshots     aggregated rows per sweep: the time series
+cohort_snapshots     aggregated rows, one reading a day at the 00:00 UTC close (until January 2027: every
+                     30 minutes, for more cohorts and coins)
 sweep_runs           audit: duration, weight used, errors; an unfinished run is resumed
-coin_positioning     per coin, once per 4h candle: three merged groups (assign.COIN_GROUPS),
-                     wallets and USD per side; every coin held, plus '' for all markets
-coin_recent          the same groups plus profitable traders, once per 30 minutes, kept 3 days
+coin_recent          HyperLens's profitable traders per coin, once per 30 minutes, kept 3 days
                      (the coin page's last-24-hours strip)
+coin_positioning     an older record (all-time winners, losers and whales per coin), no longer written or read
 """
 from __future__ import annotations
 
@@ -20,14 +20,12 @@ import time
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
 
-from cohorts.assign import COIN_GROUPS, Position, WalletState, coin_groups_from_rows
+from cohorts.assign import Position, WalletState, in_focus
 from hl_cadence import SETTLED_STREAK
 
 RETENTION_DAYS = 180
 RECENT_SLOT_S = 30 * 60        # coin_recent: one reading per 30-minute slot
 RECENT_RETENTION_DAYS = 3
-RECENT_GROUPS = ("profitable",) + COIN_GROUPS
-COIN_RETENTION_DAYS = 400      # coin_positioning: small (about 65 KB a day), kept as long as trader_lean
 RUNS_RETENTION_DAYS = 14       # sweep_runs rows (one per tick with work since the adaptive cadence)
 PIN_ROSTER, PIN_ELITE = 1, 2   # wallets.pinned: HyperLens roster wallet; elite (read at least every 15 min)
 
@@ -60,18 +58,6 @@ CREATE TABLE IF NOT EXISTS cohort_snapshots (
     PRIMARY KEY (ts, dimension, cohort, symbol)
 );
 CREATE INDEX IF NOT EXISTS idx_cs_series ON cohort_snapshots(dimension, cohort, symbol, ts);
-CREATE TABLE IF NOT EXISTS coin_positioning (
-    coin TEXT NOT NULL,
-    ts INTEGER NOT NULL,
-    full INTEGER NOT NULL DEFAULT 1,
-    winners_ln INTEGER NOT NULL DEFAULT 0, winners_sn INTEGER NOT NULL DEFAULT 0,
-    winners_lu INTEGER NOT NULL DEFAULT 0, winners_su INTEGER NOT NULL DEFAULT 0,
-    losers_ln INTEGER NOT NULL DEFAULT 0, losers_sn INTEGER NOT NULL DEFAULT 0,
-    losers_lu INTEGER NOT NULL DEFAULT 0, losers_su INTEGER NOT NULL DEFAULT 0,
-    whales_ln INTEGER NOT NULL DEFAULT 0, whales_sn INTEGER NOT NULL DEFAULT 0,
-    whales_lu INTEGER NOT NULL DEFAULT 0, whales_su INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (coin, ts)
-) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS coin_recent (
     coin TEXT NOT NULL,
     ts INTEGER NOT NULL,
@@ -114,7 +100,6 @@ class Store:
         if os.path.dirname(self.path):
             os.makedirs(os.path.dirname(self.path), exist_ok=True)
         self._local = threading.local()
-        self._coverage = None                 # (latest reading, coverage())
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(_SCHEMA)
         cols = {r[1] for r in self.db.execute("PRAGMA table_info(wallets)")}
@@ -213,6 +198,17 @@ class Store:
         return {a: eq for a, eq in self.db.execute(
             "SELECT address, equity FROM wallet_state_latest WHERE ts >= ?", (since,))}
 
+    def to_confirm(self, addresses: Iterable[str], since: float) -> List[str]:
+        """Of these, the ones not on the pinned list whose perp equity is unknown, or is a large account's or a
+        proven trader's (in_focus) and was read before ``since``."""
+        out = []
+        for a in addresses:
+            r = self.db.execute("SELECT w.pinned, w.all_time_pnl, s.ts, s.equity FROM wallets w LEFT JOIN wallet_state_latest s "
+                                "ON s.address = w.address WHERE w.address = ?", (a,)).fetchone()
+            if r is None or (not r[0] and (r[2] is None or (r[2] < since and in_focus(r[3], r[1])))):
+                out.append(a)
+        return out
+
     def load_states(self, now: float, max_age_s: float) -> List[WalletState]:
         out = []
         for a, eq, ps, pnl in self.db.execute(
@@ -236,14 +232,6 @@ class Store:
         row = self.db.execute("SELECT MAX(ts) FROM cohort_snapshots").fetchone()
         return row[0] if row and row[0] else None
 
-    def latest_symbol_ts(self) -> Optional[int]:
-        row = self.db.execute("SELECT MAX(ts) FROM cohort_snapshots WHERE symbol != ''").fetchone()
-        return row[0] if row and row[0] else None
-
-    def latest_symbol_snapshot_ts(self, symbol: str) -> Optional[int]:
-        row = self.db.execute("SELECT MAX(ts) FROM cohort_snapshots WHERE symbol = ?", (symbol,)).fetchone()
-        return row[0] if row and row[0] else None
-
     def snapshot(self, ts: int, dimension: Optional[str] = None, symbol: Optional[str] = None) -> List[dict]:
         q, args = "SELECT dimension, cohort, symbol, data FROM cohort_snapshots WHERE ts = ?", [ts]
         if dimension:
@@ -253,136 +241,18 @@ class Store:
         return [{"dimension": d, "cohort": c, "symbol": s or None, **json.loads(data)}
                 for d, c, s, data in self.db.execute(q, args)]
 
-    def history(self, dimension: str, cohort: str, symbol: Optional[str], since: float) -> List[dict]:
-        return [{"ts": ts, **json.loads(data)} for ts, data in self.db.execute(
-            "SELECT ts, data FROM cohort_snapshots WHERE dimension = ? AND cohort = ? AND symbol = ? AND ts >= ? ORDER BY ts",
-            (dimension, cohort, symbol or "", int(since)))]
+    # --- profitable traders, the last few days every 30 minutes (coin page strip) ----
+    # NULL on the '' row: they were not available at that time (a gap); otherwise a coin missing at
+    # a recorded time means none of them held it. The table's other columns are no longer written.
 
-    def history_all(self, dimension: str, symbol: Optional[str], since: float) -> Dict[str, List[dict]]:
-        """Every cohort's rows for one dimension and market, oldest first."""
-        out: Dict[str, List[dict]] = {}
-        for ts, c, data in self.db.execute(
-                "SELECT ts, cohort, data FROM cohort_snapshots WHERE dimension = ? AND symbol = ? AND ts >= ? ORDER BY ts",
-                (dimension, symbol or "", int(since))):
-            out.setdefault(c, []).append({"ts": ts, **json.loads(data)})
-        return out
-
-    def coverage(self) -> dict:
-        """When collection started and how many all-market and per-symbol readings exist, counted at most
-        once per new reading. Through idx_cs_series, one cohort at a time: counting over the table read
-        all of it, a minute on a slow disk. BTC and ETH stand for the per-symbol readings (the largest
-        positions are stored at every 4h close, and those two are always among them)."""
-        latest = self.latest_ts()
-        if self._coverage and self._coverage[0] == latest:
-            return dict(self._coverage[1])
-        series = self.db.execute("SELECT DISTINCT dimension, cohort FROM cohort_snapshots WHERE ts IN (?, ?)",
-                                 (latest, self.latest_symbol_ts())).fetchall()
-
-        def times(symbol: str) -> set:
-            return {r[0] for d, c in series for r in self.db.execute(
-                "SELECT ts FROM cohort_snapshots INDEXED BY idx_cs_series WHERE dimension = ? AND cohort = ? AND symbol = ?",
-                (d, c, symbol))}
-        every = times("")
-        out = {"since": min(every, default=None), "readings": len(every), "symbol_readings": len(times("BTC") | times("ETH"))}
-        self._coverage = (latest, out)
-        return dict(out)
-
-    def symbols_at(self, ts: int) -> List[str]:
-        return [r[0] for r in self.db.execute(
-            "SELECT DISTINCT symbol FROM cohort_snapshots WHERE ts = ? AND symbol != '' ORDER BY symbol", (ts,))]
-
-    def bias_history(self, since: float) -> Dict[tuple, List[tuple]]:
-        out: Dict[tuple, List[tuple]] = {}
-        for ts, d, c, s, data in self.db.execute(
-                "SELECT ts, dimension, cohort, symbol, data FROM cohort_snapshots WHERE ts >= ?", (int(since),)):
-            out.setdefault((d, c, s or None), []).append((ts, json.loads(data).get("bias")))
-        return out
-
-    # --- per-coin record (coin page) -----------------------------------------------
-    # On the '' row, full = 1 when every coin held was written at that time; 0 for times filled
-    # from the 40-coin cohort rows, where a missing coin means "not recorded", not "nobody holds it".
-    _COIN_COLS = tuple(f"{g}_{k}" for g in COIN_GROUPS for k in ("ln", "sn", "lu", "su"))
-
-    def write_coin_groups(self, ts: int, groups: Dict[str, Dict[str, list]], full: bool = True,
-                          commit: bool = True) -> int:
+    def write_recent(self, ts: int, profitable: Optional[Dict[str, dict]]) -> int:
         rows = []
-        for coin, by in groups.items():
-            vals = []
-            for g in COIN_GROUPS:
-                c = by.get(g) or (0, 0, 0, 0)
-                vals += [int(c[0]), int(c[1]), int(round(c[2])), int(round(c[3]))]
-            rows.append((coin, int(ts), int(full), *vals))
-        if "" not in groups:              # the time marker: this time was recorded
-            rows.append(("", int(ts), int(full), *([0] * len(self._COIN_COLS))))
-        cols = ", ".join(self._COIN_COLS)
-        self.db.executemany(
-            f"INSERT OR REPLACE INTO coin_positioning (coin, ts, full, {cols}) "
-            f"VALUES ({', '.join('?' * (3 + len(self._COIN_COLS)))})", rows)
-        if commit:
-            # The key is (coin, ts), so deleting by time scans the table: at most once a day.
-            cutoff = int(ts) - COIN_RETENTION_DAYS * 86400
-            oldest = self.db.execute("SELECT MIN(ts) FROM coin_positioning WHERE coin = ''").fetchone()[0]
-            if oldest is not None and oldest < cutoff - 86400:
-                self.db.execute("DELETE FROM coin_positioning WHERE ts < ?", (cutoff,))
-            self.db.commit()
-        return len(rows)
-
-    def latest_coin_ts(self) -> Optional[int]:
-        row = self.db.execute("SELECT MAX(ts) FROM coin_positioning WHERE coin = ''").fetchone()
-        return row[0] if row and row[0] else None
-
-    def coin_history(self, coin: str, since: float) -> Tuple[List[Tuple[int, int]], Dict[int, tuple]]:
-        """([(ts, full)] of every recorded time, {ts: (12 values in _COIN_COLS order)} for the coin)."""
-        times = self.db.execute("SELECT ts, full FROM coin_positioning WHERE coin = '' AND ts >= ? ORDER BY ts",
-                                (int(since),)).fetchall()
-        cols = ", ".join(self._COIN_COLS)
-        vals = {r[0]: tuple(r[1:]) for r in self.db.execute(
-            f"SELECT ts, {cols} FROM coin_positioning WHERE coin = ? AND ts >= ?", (coin, int(since)))}
-        return times, vals
-
-    def backfill_coin_groups(self) -> int:
-        """Once, while coin_positioning is empty: fill it from the per-symbol cohort rows already
-        stored (the 40 largest coins at each 4h candle), so those coins start with their history."""
-        if self.db.execute("SELECT 1 FROM coin_positioning LIMIT 1").fetchone():
-            return 0
-        times = [r[0] for r in self.db.execute(
-            "SELECT DISTINCT ts FROM cohort_snapshots WHERE symbol != '' ORDER BY ts")]
-        n = 0
-        try:
-            for ts in times:
-                rows = [{"dimension": d, "cohort": c, "symbol": sym or None, **json.loads(data)}
-                        for d, c, sym, data in self.db.execute(
-                            "SELECT dimension, cohort, symbol, data FROM cohort_snapshots WHERE ts = ?", (ts,))]
-                n += self.write_coin_groups(ts, coin_groups_from_rows(rows), full=False, commit=False)
-        except Exception:
-            self.db.rollback()
-            raise
-        self.db.commit()
-        return n
-
-    # --- the last few days every 30 minutes (coin page strip) ----------------------
-    # profitable_* NULL on the '' row: profitable traders were not available at that time (a gap);
-    # otherwise a coin missing at a recorded time means nobody in the group held it.
-    _RECENT_COLS = tuple(f"{g}_{k}" for g in RECENT_GROUPS for k in ("ln", "sn", "lu", "su"))
-
-    def write_recent(self, ts: int, groups: Dict[str, Dict[str, list]], profitable: Optional[Dict[str, dict]]) -> int:
-        coins = set(groups) | set(profitable or {}) | {""}
-        rows = []
-        for coin in coins:
-            if profitable is None:
-                vals = [None] * 4
-            else:
-                p = profitable.get(coin) or {}
-                vals = [int(p.get("long") or 0), int(p.get("short") or 0),
-                        int(round(p.get("long_usd") or 0)), int(round(p.get("short_usd") or 0))]
-            by = groups.get(coin, {})
-            for g in COIN_GROUPS:
-                c = by.get(g) or (0, 0, 0, 0)
-                vals += [int(c[0]), int(c[1]), int(round(c[2])), int(round(c[3]))]
-            rows.append((coin, int(ts), *vals))
-        cols = ", ".join(self._RECENT_COLS)
-        self.db.executemany(f"INSERT OR REPLACE INTO coin_recent (coin, ts, {cols}) "
-                            f"VALUES ({', '.join('?' * (2 + len(self._RECENT_COLS)))})", rows)
+        for coin in set(profitable or {}) | {""}:
+            p = (profitable or {}).get(coin) or {}
+            rows.append((coin, int(ts), *([None] * 4 if profitable is None else
+                         [int(round(p.get(k) or 0)) for k in ("long", "short", "long_usd", "short_usd")])))
+        self.db.executemany("INSERT OR REPLACE INTO coin_recent (coin, ts, profitable_ln, profitable_sn, profitable_lu, "
+                            "profitable_su) VALUES (?, ?, ?, ?, ?, ?)", rows)
         cutoff = int(ts) - RECENT_RETENTION_DAYS * 86400
         oldest = self.db.execute("SELECT MIN(ts) FROM coin_recent WHERE coin = ''").fetchone()[0]
         if oldest is not None and oldest < cutoff - 3600:       # at most hourly: the delete scans the table
@@ -395,12 +265,12 @@ class Store:
         return row[0] if row and row[0] else None
 
     def recent_history(self, coin: str, since: float) -> Tuple[List[Tuple[int, bool]], Dict[int, tuple]]:
-        """([(ts, profitable recorded)] of every recorded time, {ts: 16 values in _RECENT_COLS order})."""
+        """([(ts, recorded)] of every time, {ts: (wallets long, short, USD long, short)})."""
         times = [(ts, p is not None) for ts, p in self.db.execute(
             "SELECT ts, profitable_ln FROM coin_recent WHERE coin = '' AND ts >= ? ORDER BY ts", (int(since),))]
-        cols = ", ".join(self._RECENT_COLS)
         vals = {r[0]: tuple(r[1:]) for r in self.db.execute(
-            f"SELECT ts, {cols} FROM coin_recent WHERE coin = ? AND ts >= ?", (coin, int(since)))}
+            "SELECT ts, profitable_ln, profitable_sn, profitable_lu, profitable_su FROM coin_recent "
+            "WHERE coin = ? AND ts >= ?", (coin, int(since)))}
         return times, vals
 
     # --- sweep audit ---------------------------------------------------------------
@@ -425,11 +295,6 @@ class Store:
                         (now, now, run_id))
         self.db.execute("DELETE FROM sweep_runs WHERE started < ? AND status = 'done'", (now - RUNS_RETENTION_DAYS * 86400,))
         self.db.commit()
-
-    def cadence_counts(self) -> Dict[str, int]:
-        """Followed-set wallets (focus or pinned) by how many readings in a row showed no change."""
-        return {f"streak_{k}": n for k, n in self.db.execute(
-            "SELECT streak, COUNT(*) FROM wallets WHERE active = 1 AND (focus = 1 OR pinned > 0) GROUP BY streak")}
 
     def runs(self, limit: int = 10) -> List[dict]:
         cols = ("id", "started", "finished", "status", "due", "polled", "errors", "rate_limited", "weight", "duration_s")

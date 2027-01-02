@@ -55,6 +55,7 @@ _SCHEMA = (
 
 _candidates: List[rules.Candidate] = []
 _body: Optional[dict] = None
+_coins: Dict[str, str] = {}           # coin -> JSON rows of its readings: text, since most are never asked for
 
 
 def enabled() -> bool:
@@ -63,6 +64,14 @@ def enabled() -> bool:
 
 def body() -> Optional[dict]:
     return _body
+
+
+def coin_series(coin: str) -> List[list]:
+    """One coin's readings as in the view's ``coins``, however few traders hold it; [] before the first reading."""
+    text = _coins.get(coin)
+    if text is None:                              # none of them held it at any reading
+        return [[r[0], 0, 0, 0, 0] for r in _body["market"]] if _body else []
+    return json.loads(text)
 
 
 def note_leaderboard(wallets: Iterable) -> None:
@@ -117,7 +126,8 @@ def _load() -> tuple:
                 conn.execute("SELECT MAX(ts) FROM proven_readings").fetchone()[0] or 0)
 
 
-def build_body(now: float) -> Optional[dict]:
+def build_body(now: float, every: Optional[Dict[str, str]] = None) -> Optional[dict]:
+    """The view. ``every`` is filled with each coin's rows for coin_series."""
     import hl_persistence as hp
     with hp._reading() as conn:
         rows = conn.execute("SELECT ts, rebuilt, data FROM proven_readings WHERE ts >= ? ORDER BY ts",
@@ -135,6 +145,9 @@ def build_body(now: float) -> Optional[dict]:
     last = shown[-1][2]
     none = [0, 0, 0, 0]
     coins = [c for c, v in last.items() if c and v[0] + v[1] >= MIN_TRADERS]
+    if every is not None:
+        for c in {c for _, _, d in shown for c in d if c}:
+            every[c] = json.dumps([[ts, *d.get(c, none)] for ts, _, d in shown], separators=(",", ":"))
     return {"as_of": shown[-1][0], "traders": traders, "reviewed": reviewed,
             "rebuilt_until": max((ts for ts, r, _ in shown if r), default=None),
             "market": [[ts, *d.get("", none)] for ts, _, d in shown],
@@ -265,8 +278,10 @@ class Service:
         await self.publish()
 
     async def publish(self) -> None:
-        global _body
-        _body = await asyncio.to_thread(build_body, self.clock())
+        global _body, _coins
+        every: Dict[str, str] = {}
+        _body = await asyncio.to_thread(build_body, self.clock(), every)
+        _coins = every
 
     async def tick(self, session) -> None:
         now = self.clock()
