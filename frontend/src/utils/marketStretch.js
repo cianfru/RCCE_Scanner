@@ -144,9 +144,9 @@ export const SCOPY = {
       "The highest fifth of coins over the next 30 days, against the market, since 2019 with coins that died included: about 3 points behind in an easing (on every check) and a sell-off (most coins, not the average), about 2 behind as a rally builds, no difference as it fades.",
       "It says which coins trailed, not which fell. Context, not a signal."],
     time: ["The typical coin's score each day, coloured by stage. Drag along it to go back: everything here follows. A chosen coin is the white line."],
-    line: ["The average coin: each day's average move of all coins, the largest and smallest 5% held back, chained into one price.",
+    line: ["The average coin: each day's average move of all coins, chained into one price.",
       "Drag to any day: the line is drawn as it stood then, over the 300 days before. Under it, the gap on every day.",
-      "As the line comes down after a long fall, the gap closes even when the price does not rise. Coins that died are missing."],
+      "As the line comes down after a long fall, the gap closes even when the price does not rise. Coins that died are missing. Most coins lost most of their price since 2021, so over all years it falls."],
   },
 };
 

@@ -1,5 +1,6 @@
 import Tabs from "./Tabs.jsx";
 import CohortsView from "./CohortsView.jsx";
+import ProvenTradersView from "./ProvenTraders.jsx";
 import PositioningView from "./PositioningView.jsx";
 import FollowingView from "./FollowingView.jsx";
 import TraderSummary from "./TraderSummary.jsx";
@@ -1577,9 +1578,10 @@ function SymbolDetail({ symbol, consensus, onClose, onWalletClick, isMobile }) {
 
 
 // View tabs. Keys are stable; to add a view, add an entry here and a matching
-// `tab === key` branch in the panel body. Two views show; the rest sit under "More views".
+// `tab === key` branch in the panel body. Four views show; the rest sit under "More views".
 const MAIN_TABS = [
   { key: "consensus", label: "Consensus" },
+  { key: "proven", label: "Proven", title: "How a steady list of large, proven traders is positioned" },
   { key: "favorites", label: "Following", title: "Traders you follow, and their position changes" },
   { key: "leaderboard", label: "Leaderboard", title: "Profitable traders ranked by PnL" },
 ];
@@ -1591,7 +1593,7 @@ const MORE_TABS = [
 const VIEW_TABS = [...MAIN_TABS, ...MORE_TABS];
 const MORE_KEYS = new Set(MORE_TABS.map(v => v.key));
 
-// Consensus, Following and Leaderboard, then "More views", which opens a second row with the other three.
+// Consensus, Proven, Following and Leaderboard, then "More views", which opens a second row with the other three.
 // The row stays open while one of them is the view.
 function TabSwitcher({ active, onChange }) {
   const inMore = MORE_KEYS.has(active);
@@ -1777,7 +1779,7 @@ export default function HyperLensPanel({ isMobile }) {
       {/* Header card (the page's hero card: it carries the one machined metal edge) */}
       <GlassCard className="hyperlens-summary" style={{ padding: 0, overflow: "hidden" }}>
         {/* The consensus status line; the Leaderboard carries its own explanation. */}
-        {tab !== "leaderboard" && <div style={{ padding: isMobile ? "12px 16px 2px" : "14px 16px 2px", display: "flex", flexDirection: "column", gap: 4 }}>
+        {tab !== "leaderboard" && tab !== "proven" && <div style={{ padding: isMobile ? "12px 16px 2px" : "14px 16px 2px", display: "flex", flexDirection: "column", gap: 4 }}>
           <div className="tl-status">
             <div className="tl-counts" style={{ opacity: partial ? 0.55 : 1 }}>
               {ready && statusItems.map(([n, key, color]) => (
@@ -1816,7 +1818,7 @@ export default function HyperLensPanel({ isMobile }) {
         <div style={{
           padding: isMobile ? "0 4px" : "0 4px",
           display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10,
-          paddingTop: tab === "leaderboard" ? 6 : undefined,
+          paddingTop: tab === "leaderboard" || tab === "proven" ? 6 : undefined,
         }}>
           <TabSwitcher active={tab} onChange={setTab} />
           {!isMobile && <div style={{ display: "flex", alignItems: "center", gap: 16, padding: "4px 12px 0 0" }}>
@@ -1869,7 +1871,7 @@ export default function HyperLensPanel({ isMobile }) {
 
       {/* Main content */}
       {/* Cohorts reads the sweep's own tables, so it does not wait for HyperLens data. */}
-      {(tab === "consensus" && api ? summaryLoading : loading && tab !== "cohorts" && tab !== "positioning" && tab !== "favorites" && tab !== "leaderboard") ? (
+      {(tab === "consensus" && api ? summaryLoading : loading && tab !== "cohorts" && tab !== "proven" && tab !== "positioning" && tab !== "favorites" && tab !== "leaderboard") ? (
         <GlassCard style={{ padding: 0, overflow: "hidden" }}>
           <TableSkeleton rows={10} cols={isMobile ? 3 : 5} />
         </GlassCard>
@@ -1905,6 +1907,7 @@ export default function HyperLensPanel({ isMobile }) {
             />
           )}
           {tab === "cohorts" && <CohortsView />}
+          {tab === "proven" && <ProvenTradersView />}
           {tab === "positioning" && <PositioningView />}
         </GlassCard>
       )}

@@ -291,6 +291,14 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning("Cohorts init failed (non-fatal): %s", e)
 
+    # Proven traders: a steady list of large accounts, read once an hour; PROVEN_TRADERS_ENABLED=0 turns it off.
+    try:
+        import proven_service
+        if proven_service.enabled():
+            asyncio.create_task(proven_service.run_forever())
+    except Exception as e:
+        logger.warning("Proven traders init failed (non-fatal): %s", e)
+
     # Stored fills of the tracked wallets (trader profiles read them); FILLS_STORE_ENABLED=0 turns it off.
     try:
         import hl_fills
@@ -4721,6 +4729,16 @@ def _coin_recent_body(coin: str, hours: int, now: float, record=None) -> dict:
             put(groups[g], lv[0], by.get(g) or (0, 0, 0, 0))
             groups[g]["live"] = True
     return {"coin": coin, "hours": hours, "slot_s": 1800, "groups": groups}
+
+
+@app.get("/api/proven-traders")
+async def proven_traders_view():
+    """How the steady list of large, proven traders leans: the whole market and each coin, 30 days (proven_service)."""
+    import proven_service
+    body = proven_service.body()
+    if body is None:
+        raise HTTPException(503, "No readings yet")
+    return body
 
 
 @app.get("/api/coin-positioning/recent")

@@ -3,8 +3,10 @@ The market as a whole by stretch, for the Market page's Stages tab and the Chart
 
 - Each coin's score is the engine's daily z (rcce_engine._calc_zscore_hybrid): how far the price is from the line that best
   fits its last 300 days, against how far it usually is. The stage is read on the page from the median score.
-- The average coin: every day's mean log return of the coins with a score, each return held inside the day's 5th to 95th
-  percentile, chained into one price. Before the live window it comes from seeds/average_coin_seed.json
+- The average coin: every day's mean log return of the coins with a score, chained into one price: what
+  the coins did on average. A move past x3 in a day is capped (bad data). It held back the day's largest and smallest 5%
+  until 1 Jan 2027: coins' largest days are mostly up, so that line fell about a third a year more than the typical coin.
+  Before the live window it comes from seeds/average_coin_seed.json
   (backtest/average_coin_history.py).
 
 Built once a day by the market-history job from the daily candles it reads anyway (no request of its own), kept in a small
@@ -25,7 +27,7 @@ logger = logging.getLogger(__name__)
 SEED_PATH = Path(__file__).resolve().parent / "seeds" / "average_coin_seed.json"
 SCORE_DAYS, PRICE_DAYS = 400, 990        # a score needs 600 candles before it, a line 300: the job reads 1,000
 MIN_BARS, MIN_COINS, LINE = 200, 40, 300
-CLIP = (5, 95)
+CAP = float(np.log(3))
 ZERO, LIMIT, NONE = 80, 45, "!"          # a score as one character: chr(80 + tenths), within 4.5; "!" for none
 
 _state: Optional[dict] = None
@@ -50,7 +52,7 @@ def daily_moves(logp: np.ndarray, has: np.ndarray) -> np.ndarray:
         r = (logp[:, t] - logp[:, t - 1])[has[:, t]]
         r = r[np.isfinite(r)]
         if len(r):
-            out[t - 1] = np.clip(r, *np.percentile(r, CLIP)).mean()
+            out[t - 1] = np.clip(r, -CAP, CAP).mean()
     return out
 
 

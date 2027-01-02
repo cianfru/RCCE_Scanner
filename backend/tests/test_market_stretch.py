@@ -74,14 +74,15 @@ def test_a_file_with_fewer_days_is_dated_right_and_built_again(monkeypatch):
     assert c["first"] == LAST - 699 and abs(c["closes"][0] / w["C07USDT"][LAST - 699] - 1) < 1e-4
 
 
-def test_average_coin_is_the_trimmed_mean_move():
+def test_average_coin_is_the_mean_move_with_bad_data_capped():
     logp = np.zeros((40, 3))
     logp[:, 1] = .01
-    logp[0, 1] = 5.0                                                    # one coin's wild day is held at the 95th percentile
+    logp[0, 1] = .5                                                     # a real spike counts in full
+    logp[1, 1] = 5.0                                                    # a x148 day is bad data: held at x3
     logp[:, 2] = logp[:, 1]
     has = np.ones_like(logp, bool)
     m = ms.daily_moves(logp, has)
-    assert abs(m[0] - .01) < .002 and m[1] == 0
+    assert abs(m[0] - (.5 + np.log(3) + 38 * .01) / 40) < 1e-9 and m[1] == 0
     has[:, 1] = False
     assert ms.daily_moves(logp, has)[0] == 0
 

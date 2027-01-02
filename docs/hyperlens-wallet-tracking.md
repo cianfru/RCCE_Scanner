@@ -204,3 +204,15 @@ Readings: `spotClearinghouseState` (weight 2) for every tracked wallet holding a
 The switch happens at one moment: positions count as they are until 95% of the wallets holding shorts have been read once, then net exposure applies to everyone (`hl_hedges.ready()`).
 
 Records: from that moment `trader_lean` rows and the Radar's readings carry `roster_version` 3 (`hl_intelligence.record_version()`). The switch is a `roster_rebuilds` row with note `hedges`, shown on the coin chart as a dot with its explanation. Day-ago changes and Radar trails compare today's counts only with closes counted the same way, so for the first day after the switch they show no change. The market page's crowd series reads version 2 and 3 rows; it steps at the switch. The Radar forward test (docs/reviews/radar-forward-test.md) counts version 2 only and ends there (see its Deviations).
+
+## Proven traders: the steady list (1 Jan 2027)
+
+The Traders page's Proven view. Rules in `backend/proven_traders.py`, job and storage in `backend/proven_service.py`, answer at `/api/proven-traders` (an edge feed). Signals, the consensus and the executor do not use it.
+
+- **Who:** all-time profit of $1M or more, a $500K account, active this month, $100K in perps, at most 25 positions. Market makers are left out, and so are accounts whose first 2,000 trades of the past 30 days took under 6 days. At most 160 (the first list has 162), by all-time profit.
+- **Review:** every 30 days, from the leaderboard HyperLens already downloads. A member leaves after failing two reviews in a row.
+- **Reading:** once an hour, at 20 past. A position counts from $100K, after taking off what the wallet holds of the coin on spot or staked. A reading that misses more than 5% of the wallets is dropped and tried again in 10 minutes.
+- **Requests:** about 325 weight an hour for positions, plus about 1,000 every 4 hours for holdings of those who are short, and about 20,000 once a month for the review. All at the lowest priority in the shared budget.
+- **Kept:** hourly for a month, then one reading per 4 hours for 400 days; a few MB.
+- **The first 30 days** are rebuilt from the first list's own trades (`backend/seeds/proven_traders_seed.json`), so they look better informed than they were. The view says so.
+- **Off switch:** `PROVEN_TRADERS_ENABLED=0`.
