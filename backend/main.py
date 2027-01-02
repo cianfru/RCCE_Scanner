@@ -507,7 +507,7 @@ async def _periodic_scan():
             # Persist OHLCV cache to disk (debounced — saves at most every 2 min)
             try:
                 from data_fetcher import _ohlcv_store
-                _ohlcv_store.save_to_disk()
+                await _ohlcv_store.save_in_thread()
             except Exception:
                 logger.debug("OHLCV cache save failed (non-fatal)")
         except Exception as e:

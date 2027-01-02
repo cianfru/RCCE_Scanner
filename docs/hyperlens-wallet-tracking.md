@@ -226,3 +226,7 @@ The Traders page's Proven view. Rules in `backend/proven_traders.py`, job and st
 - **Kept:** hourly for a month, then one reading per 4 hours for 400 days; a few MB.
 - **The first 30 days** are rebuilt from the first list's own trades (`backend/seeds/proven_traders_seed.json`), so they look better informed than they were. The view says so.
 - **Off switch:** `PROVEN_TRADERS_ENABLED=0`.
+
+## Trades by market (January 2027)
+
+`backend/trade_market.py` groups a wallet's closed trades by the market's state at the last daily close before each was opened: BTC over or under its weekly band, and inside or outside a broad uptrend (the Cycles rule). It comes with `/api/traders/{address}/history` as `by_market` and shows on the trader page and under Performance in Portfolio. It describes closed trades (latest 2,000 fills); it is not a signal.

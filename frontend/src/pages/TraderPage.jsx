@@ -5,6 +5,7 @@ import EquityChart from "../components/EquityChart.jsx";
 import HelpTip from "../components/HelpTip.jsx";
 import Locked from "../components/Locked.jsx";
 import TokenLogo from "../components/TokenLogo.jsx";
+import TradesByMarket from "../components/TradesByMarket.jsx";
 import { WalletAvatar } from "../components/WalletTag.jsx";
 import { WindowSwitch } from "../components/TraderLeaderboard.jsx";
 import useFollowed from "../hooks/useFollowed.js";
@@ -192,7 +193,7 @@ function History({ address, isMobile }) {
     setData(d => ({ ...d, loading: true }));
     fetch(`${API}/api/traders/${address}/history?${q}`)
       .then(r => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then(d => { if (!cancelled) setData({ loading: false, trips: d.trips || [], total: d.total || 0, coins: d.coins || [], earliest: d.earliest_fill }); })
+      .then(d => { if (!cancelled) setData({ loading: false, trips: d.trips || [], total: d.total || 0, coins: d.coins || [], earliest: d.earliest_fill, byMarket: d.by_market }); })
       .catch(() => { if (!cancelled) setData(d => ({ ...d, loading: false, error: true })); });
     return () => { cancelled = true; };
   }, [address, coin, count]);
@@ -214,6 +215,7 @@ function History({ address, isMobile }) {
           </div>
         )}
       </div>
+      <TradesByMarket data={data.byMarket} />
       {data.loading && !data.trips.length ? <div className="tp-skel shimmer-loading" />
         : data.error && !data.trips.length ? <p className="tp-empty">History unavailable.</p>
         : !data.trips.length ? <p className="tp-empty">No closed positions in the fills on hand.</p>
