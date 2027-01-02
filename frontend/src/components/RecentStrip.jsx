@@ -1,16 +1,16 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { slotBars, count } from "../utils/coinPositioning.js";
 import { usd } from "../utils/cohorts.js";
-import { COIN_GROUPS } from "../utils/traderGroups.js";
+import { COIN_GROUP } from "../utils/traderGroups.js";
 
 const DAY_S = 86400;
 const H4 = 4 * 3600;
 const hhmm = t => new Date(t * 1000).toISOString().slice(11, 16);
 
-// Under the coin chart: the last 24 hours of the selected group, one bar pair per half hour or hour
+// Under the coin chart: the last 24 hours of the proven traders, one bar pair per hour
 // (long above the line, short below), the newest on the right. Dashed lines mark the 4-hour
 // closes. The values show while a bar is pointed at or tapped; the bar below has the latest.
-export default function RecentStrip({ data, failed, group, measure }) {
+export default function RecentStrip({ data, failed, measure }) {
   const box = useRef(null);
   const [W, setW] = useState(0);
   const [hover, setHover] = useState(null);           // the hovered slot's start time
@@ -23,8 +23,8 @@ export default function RecentStrip({ data, failed, group, measure }) {
     return () => ro.disconnect();
   }, []);
 
-  const series = data?.groups?.[group];
-  const SLOT_S = series?.slot_s || 1800, SLOTS = DAY_S / SLOT_S;      // proven traders are read once an hour
+  const series = data?.groups?.[COIN_GROUP.key];
+  const SLOT_S = series?.slot_s || 3600, SLOTS = DAY_S / SLOT_S;      // proven traders are read once an hour
   const endT = useMemo(() => {
     const ts = Object.values(data?.groups || {}).flatMap(g => g.t || []);
     return Math.max(Math.floor(Date.now() / 1000), ...ts);
@@ -35,7 +35,6 @@ export default function RecentStrip({ data, failed, group, measure }) {
   const top = peak || 1;
   const fmt = measure === "usd" ? usd : count;
   const tick = peak > 0 ? fmt(peak) : "";
-  const name = COIN_GROUPS.find(g => g.key === group)?.name;
 
   const phone = W > 0 && W < 520;
   // The scale sits on the right, as the chart's scales do; its label (10px mono, about 6.2px a
@@ -71,7 +70,7 @@ export default function RecentStrip({ data, failed, group, measure }) {
     </div>
     <div ref={box} className="chart-recent-plot">
       {W > 0 && <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img"
-        aria-label={`${name}: ${measure === "usd" ? "dollars" : "wallets"} long above the line and short below, over the last 24 hours`}
+        aria-label={`${COIN_GROUP.name}: ${measure === "usd" ? "dollars" : "wallets"} long above the line and short below, over the last 24 hours`}
         onPointerMove={onMove} onPointerDown={onMove} onPointerCancel={clear}
         onPointerLeave={e => { if (e.pointerType === "mouse") clear(); }}>
         <rect className="chart-recent-now" x={x(SLOTS - 1)} y={0} width={slotW} height={H - labelH} />

@@ -14,13 +14,13 @@ test("the trend line and the ribbon are offered on 4H and 1D, patterns on 1D", (
   assert.deepEqual(["trend", "ribbon", "patterns"].map(k => offered(k, "1h")), [false, false, false]);
   assert.deepEqual(["trend", "ribbon", "patterns"].map(k => offered(k, "4h")), [true, true, false]);
   assert.deepEqual(["trend", "ribbon", "patterns"].map(k => offered(k, "1d")), [true, true, true]);
-  assert.ok(["profiles", "levels", "zone", "opens", "averages", "entries", "wallets"].every(k => offered(k, "1h")));
+  assert.ok(["profiles", "levels", "zone", "opens", "averages", "wallets"].every(k => offered(k, "1h")));
 });
 
 test("the menu lists each group's offered layers with what is on", () => {
   const menu = menuGroups("4h", { levels: true, averages: true }, { levels: "Loading…", profiles: "Loading…" }, { patterns: "Patterns (2)" });
   assert.deepEqual(menu.map(g => [g.label, g.items.map(i => i.key)]),
-    [["Price", ["profiles", "levels", "zone", "opens"]], ["Trend", ["averages", "trend", "ribbon"]], ["Traders", ["entries", "wallets"]]]);
+    [["Price", ["profiles", "levels", "zone", "opens"]], ["Trend", ["averages", "trend", "ribbon"]], ["Traders", ["wallets"]]]);
   const levels = menu[0].items[1];
   assert.deepEqual(levels, { key: "levels", label: "Levels", on: true, note: "Loading…" });
   assert.equal(menu[0].items[0].note, "");                        // a note only on a layer that is on

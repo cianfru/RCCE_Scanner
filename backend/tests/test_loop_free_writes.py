@@ -37,7 +37,7 @@ def test_the_sweep_never_touches_the_store_on_the_event_loop(tmp_path, monkeypat
     st.update_registry([(f"0x{i:03d}", 50_000.0, 2e6) for i in range(40)], now=0)
     w = Watched(st)
     asyncio.run(Sweeper(w, Source(), TokenBucket(1e9), respect_quiet=False).run_once())
-    assert {"open_run", "due", "previous", "save_states", "load_states", "write_recent", "close_run"} <= set(w.threads)
+    assert {"open_run", "due", "previous", "save_states", "load_states", "close_run"} <= set(w.threads)
     assert all(threading.get_ident() not in ids for ids in w.threads.values()), w.threads
     # Workers keep reading while a batch is saved: every reading is stored and counted once.
     assert st.db.execute("SELECT COUNT(*) FROM wallet_state_latest").fetchone()[0] == 40
@@ -94,22 +94,6 @@ def test_rows_that_could_not_be_written_are_recorded_again(tmp_path):
     j.write_later().result(10)
     assert j.db.execute("SELECT COUNT(*) FROM transitions").fetchone()[0] == 1
     j.close()
-
-
-def test_the_cohort_routes_read_the_store_off_the_loop(tmp_path, monkeypatch):
-    import cohorts.sweeper as mod
-    import main
-    w = Watched(Store(str(tmp_path / "c.db")))
-    monkeypatch.setattr(mod, "_store", w)
-    main._COIN_POS_CACHE.clear()
-
-    async def go():
-        await main.coin_positioning("BTC", 30)
-        await main.coin_positioning_recent("BTC", 24)
-    asyncio.run(go())
-    assert {"recent_history"} <= set(w.threads)
-    assert all(threading.get_ident() not in ids for ids in w.threads.values()), w.threads
-    main._COIN_POS_CACHE.clear()
 
 
 def test_position_changes_and_opens_are_saved_from_the_writer_thread(tmp_path, monkeypatch):

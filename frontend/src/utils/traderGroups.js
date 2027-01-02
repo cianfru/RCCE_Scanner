@@ -16,8 +16,6 @@ export function groupDefinitions(counts = {}) {
   };
 }
 
-// The groups on a coin page's long/short chart, in display order.
-export const COIN_GROUPS = [
-  { key: "profitable", name: "Profitable traders", short: "Profitable", sub: "best monthly return" },
-  { key: "proven", name: "Proven traders", short: "Proven", sub: "$1M+ made all time" },
-];
+// Whose positions a coin page's long/short chart shows. The profitable list left it in January 2027: most of
+// it is replaced every month, so its bars moved with the list as much as with trading.
+export const COIN_GROUP = { key: "proven", name: "Proven traders" };

@@ -235,8 +235,6 @@ class Sweeper:
         now = self.clock()
         last = await self._off(self.store.latest_ts)
         rows = await self._off(self.aggregate, now) if last is None or last // DAY_S != now // DAY_S else []
-        if await self._off(self.recent_due, now):
-            await self._off(self.record_recent, now, _profitable_now())      # HyperLens's book is read on the loop
         await self._off(self.store.close_run, run_id, now)
         self.last = {"run_id": run_id, "resumed": resumed, "wallets_due": len(todo), "rows": len(rows),
                      "duration_s": round(now - t0, 1)}
@@ -249,20 +247,6 @@ class Sweeper:
             r["roster_version"] = hl_cadence.ROSTER_VERSION     # marks the switch to the adaptive cadence
         self.store.write_snapshot(int(now), rows)
         return rows
-
-    def recent_due(self, now: float) -> bool:
-        from cohorts.store import RECENT_SLOT_S
-        last = self.store.latest_recent_ts()
-        return last is None or last // RECENT_SLOT_S != now // RECENT_SLOT_S
-
-    def record_recent(self, now: float, profitable: Optional[dict]) -> None:
-        """Once per 30-minute slot: profitable traders per coin (the coin page's last-24-hours strip), from
-        HyperLens's book, which these same readings feed; None (a gap) while its readings are stale."""
-        try:
-            if self.recent_due(now):
-                self.store.write_recent(int(now), profitable)
-        except Exception:
-            logger.exception("Cohorts: 30-minute record failed")
 
     async def loop(self) -> None:
         while True:
@@ -282,20 +266,6 @@ class Sweeper:
 # --- wiring -------------------------------------------------------------------------
 
 _store: Optional[Store] = None
-def _profitable_now() -> Optional[dict]:
-    """Profitable traders per coin from HyperLens's current book, or None when its readings are
-    stale or it holds none (HyperLens off, or the roster not built yet)."""
-    try:
-        import degrade
-        import hl_intelligence as hl
-        as_of = degrade.positions_as_of()
-        if not as_of or degrade.is_stale(as_of, degrade.positions_limit()) or not hl.profitable_traders_positioned():
-            return None
-        return hl.profitable_lean_by_coin()
-    except Exception:
-        return None
-
-
 def store() -> Store:
     global _store
     if _store is None:

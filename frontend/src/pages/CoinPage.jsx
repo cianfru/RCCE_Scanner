@@ -252,12 +252,11 @@ export default function CoinPage({ scanData4h, scanData1d, urlSymbol }) {
 
   // Scroll to top on open
   useEffect(() => { window.scrollTo(0, 0); }, [urlSymbol]);
-  // Tracked traders on this coin: loaded once, drawn on the chart and listed in the Traders card.
+  // Tracked traders on this coin: listed in the Traders card.
   const traders = useCoinTraders(data?.symbol, !!data);
   // Long and short of groups of wallets, as bars under the chart's candles.
   const positioning = useCoinPositioning(data?.symbol, !!data);
   const recentPositioning = useCoinPositioningRecent(data?.symbol, !!data);
-  const traderApi = useRef(null);
 
   // Set document title
   useEffect(() => {
@@ -356,8 +355,6 @@ export default function CoinPage({ scanData4h, scanData1d, urlSymbol }) {
           regime={data.regime}
           exhaustionState={data.exhaustion_state}
           floorConfirmed={data.floor_confirmed}
-          traders={traders}
-          traderApi={traderApi}
           showSetup={false}
           myEntry={myEntry}
           positioningPane={!getBaseSymbol(data.symbol).toLowerCase().startsWith("xyz:")}
@@ -392,8 +389,7 @@ export default function CoinPage({ scanData4h, scanData1d, urlSymbol }) {
             <EngineValues data={data} />
           </details>
         </article>
-        <TradersCard symbol={data.symbol} sm={data.smart_money} traders={traders} spot={marketKind === "spot"} price={data.price}
-          onShowEntries={() => { traderApi.current?.showEntries?.(); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
+        <TradersCard symbol={data.symbol} sm={data.smart_money} traders={traders} spot={marketKind === "spot"} price={data.price} />
       </section>
 
       {/* One click deeper: the full checklist, and every market reading. */}

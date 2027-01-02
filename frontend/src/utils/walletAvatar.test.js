@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AVATAR_PALETTE, avatarShapes, avatarSpec, avatarSvg, walletColor } from './walletAvatar.js';
-import { markerTags } from './walletName.js';
 
 const A1 = '0x9cd0a696c7cbb9d44de99268194cb08e5684e5fe';
 const addr = i => `0x${(Math.imul(i + 1, 2654435761) >>> 0).toString(16).padStart(8, '0')}${'ab'.repeat(16)}`;
@@ -49,18 +48,4 @@ test('svg string is self-contained', () => {
   assert.match(svg, /^<svg xmlns="http:\/\/www.w3.org\/2000\/svg" width="44" height="44"/);
   assert.ok(!/https?:\/\/(?!www\.w3\.org)/.test(svg));
   assert.ok(!svg.includes('NaN') && !svg.includes('undefined'));
-});
-
-test('chart tags are the codename initials, numbered on a clash', () => {
-  const tags = markerTags([A1, A1.toUpperCase().replace('0X', '0x')]);
-  assert.equal(tags.size, 1);
-  assert.equal(tags.get(A1), 'OR'); // Opal Reindeer
-  const byTag = new Map();
-  let pair = null;
-  for (let i = 0; i < 500 && !pair; i++) {
-    const t = markerTags([addr(i)]).get(addr(i));
-    if (byTag.has(t)) pair = [byTag.get(t), addr(i)]; else byTag.set(t, addr(i));
-  }
-  const two = markerTags(pair);
-  assert.equal(two.get(pair[1]), `${two.get(pair[0])}2`);
 });

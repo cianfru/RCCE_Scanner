@@ -8,26 +8,24 @@ export function points(group, measure) {
   return group.t.map((t, i) => ({ t, long: group[lk]?.[i] ?? null, short: group[sk]?.[i] ?? null }));
 }
 
-// The 4h close a stored reading describes. Profitable traders are stored at the close itself;
-// proven traders by the first hourly reading after it (20 minutes into the next 4h).
+// The 4h close a stored reading describes: proven traders are stored by the first hourly reading
+// after it (20 minutes into the next 4h).
 const H4 = 4 * 3600;
-export function closeOf(t, group) {
-  return group === "profitable" ? Math.round(t / H4) * H4 : Math.floor(t / H4) * H4;
-}
+export const closeOf = t => Math.floor(t / H4) * H4;
 // The chart candle that ended at a close (4h or daily), or that contains a moment.
 export const candleEndingAt = (end, tfSec) => Math.floor((end - 1) / tfSec) * tfSec;
 
 // One bar pair per candle on the chart: the reading at its close; the current candle shows the
 // latest (live) reading. Candles without a reading get no bar (the record is shorter than the
 // chart, or nothing was recorded then).
-export function candleBars(series, measure, tfSec, candleTimes, group = "profitable") {
+export function candleBars(series, measure, tfSec, candleTimes) {
   const have = new Set(candleTimes || []);
   const by = new Map();
   const pts = points(series, measure);
   pts.forEach((p, i) => {
     if (p.long == null || p.short == null) return;
     const live = !!series.live && i === pts.length - 1;
-    const c = candleEndingAt(live ? p.t + 1 : closeOf(p.t, group), tfSec);
+    const c = candleEndingAt(live ? p.t + 1 : closeOf(p.t), tfSec);
     const prev = by.get(c);
     if (have.has(c) && (!prev || prev.t <= p.t)) by.set(c, { time: c, long: p.long, short: p.short, t: p.t, live });
   });
@@ -50,24 +48,6 @@ export function slotBars(series, measure, slotS, endT, n) {
     if (out[k].at == null || out[k].at <= p.t) out[k] = { t: out[k].t, at: p.t, long: p.long, short: p.short, live };
   });
   return out;
-}
-
-// List rebuilds per candle (the candle in which the list changed; a rules change is stamped at
-// the close it took effect), joined counts summed.
-export function rebuildCandles(rebuilds, tfSec, candleTimes) {
-  const have = new Set(candleTimes || []);
-  const by = new Map();
-  for (const r of rebuilds || []) {
-    const c = r.note === "rules" ? candleEndingAt(r.t, tfSec) : Math.floor(r.t / tfSec) * tfSec;
-    if (!have.has(c)) continue;
-    const e = by.get(c) || { time: c, joined: 0, left: 0, rules: false, hedges: false };
-    e.joined += r.joined || 0;
-    e.left += r.left || 0;
-    e.rules = e.rules || r.note === "rules";
-    e.hedges = e.hedges || r.note === "hedges";       // counting by net exposure from here on
-    by.set(c, e);
-  }
-  return [...by.values()].sort((a, b) => a.time - b.time);
 }
 
 // The group's newest recorded point (each group's latest reading can be at a different time).

@@ -5,9 +5,6 @@ import ValueAreas from "./ValueAreas.js";
 import { describeAll, distanceNote, rangeNote, hitKey } from "../utils/valueLayer.js";
 import { fillMarks, fmtPrice, fmtStamp, KIND_WORD } from "../utils/traderBoard.js";
 import { fmtUsd as fmtUsdShort } from "../utils/traderFormat.js";
-import TraderEntries from "./TraderEntries.jsx";
-import WalletOpens from "./WalletOpens.jsx";
-import useCoinTraders from "../hooks/useCoinTraders.js";
 import { candleChange, trendNote } from "../utils/chartPresentation.js";
 import { signalCandleTime } from "../utils/signalTiming.js";
 import HelpTip from "./HelpTip.jsx";
@@ -29,13 +26,9 @@ import {
 } from "lightweight-charts";
 import { col, T, alpha, REGIME_META, SIGNAL_META, resolveToken, getBaseSymbol } from "../theme.js";
 import { sideColor } from "../utils/traderFormat.js";
-import { markerTags } from "../utils/walletName.js";
-import { walletColor } from "../utils/walletAvatar.js";
-import { candleBars, rebuildCandles, points, latest, recorded, count } from "../utils/coinPositioning.js";
+import { candleBars, points, latest, recorded, count } from "../utils/coinPositioning.js";
 import { usd as fmtPosUsd } from "../utils/cohorts.js";
-import { COIN_GROUPS, groupDefinitions } from "../utils/traderGroups.js";
-import useRosterCounts from "../hooks/useRosterCounts.js";
-import useViewport from "../hooks/useViewport.js";
+import { COIN_GROUP, groupDefinitions } from "../utils/traderGroups.js";
 import RecentStrip from "./RecentStrip.jsx";
 
 const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
@@ -92,7 +85,6 @@ function rgbOf(color, fallback) {
 const valueColors = () => ({ ink: rgbOf(resolveToken("chartText"), [245, 254, 253]), poc: rgbOf(col("#fcd34d"), [252, 211, 77]),
   fib: rgbOf(col("#c4b5fd"), [196, 181, 253]), bg: rgbOf(resolveToken("bg"), [4, 6, 12]) });
 
-const ENTRIES_KEY = "rcce-chart-entries";
 const VALUE_KEY = "rcce-chart-value";
 const SWING_KEY = "rcce-chart-swing-levels";
 const ZONE_KEY = "rcce-chart-zone";
@@ -115,7 +107,6 @@ function useStoredSwitch(key, fallback = false, never = false) {
   return [on, set];
 }
 const storedOn = key => { try { return localStorage.getItem(key) === "1"; } catch (_) { return false; } };
-const REBUILD_DOT_MIN = 25;     // wallets joining plus leaving the profitable-trader list in one candle
 
 // Seconds per candle. 1H is a view of the chart only: the scan and its signals run on 4H and 1D.
 const TF_SEC = { "1h": 3600, "4h": 14400, "1d": 86400 };
@@ -138,8 +129,6 @@ export default function BMSBChart({
   exhaustionState,
   floorConfirmed,
   timeframeControl = true,   // false when the page owns the timeframe (coin page)
-  traders = null,            // {entries, opens} when the page loads and shows the traders itself
-  traderApi = null,          // ref the chart fills with {showEntries} for the page's traders card
   showSetup = true,          // false where the page header already shows the regime and signal (coin page)
   myEntry = null,            // {price, side}: the shared address's open trade, drawn as a dashed "Your entry" line
   toolbarAction = null,      // an extra control at the start of the toolbar's right cluster
@@ -148,7 +137,7 @@ export default function BMSBChart({
   fills = null,              // classified fills (/api/traders/{address}/fills), drawn as marks at their price
   focusRange = null,         // {from, to} in seconds: the view to open on (and Reset view returns to)
   entryLabel = "Your entry", // the myEntry line's label
-  // Long/short bars of groups of wallets under the candles (coin page): the pane is drawn when
+  // Long/short bars of the proven traders under the candles (coin page): the pane is drawn when
   // positioningPane is true; positioning is the /api/coin-positioning body (null while loading).
   positioningPane = false,
   positioning = null,
@@ -176,17 +165,6 @@ export default function BMSBChart({
   const [trend, setTrend] = useState(null);
   const [showRibbon, setShowRibbon] = useState(false);
   const [spike, setSpike] = useState(null);
-  // Where the profitable traders are (their median entry per side, and their fills): off by default
-  // so the chart stays clean, the viewer's choice remembered.
-  const [showEntries, setShowEntriesState] = useState(() => {
-    if (compact) return false;
-    try { return localStorage.getItem(ENTRIES_KEY) === "1"; } catch (_) { return false; }
-  });
-  const setShowEntries = useCallback(next => setShowEntriesState(prev => {
-    const v = typeof next === "function" ? next(prev) : next;
-    try { localStorage.setItem(ENTRIES_KEY, v ? "1" : "0"); } catch (_) { /* private mode: not remembered */ }
-    return v;
-  }), []);
   // The parts of /api/auction's answer, a switch each, off until asked for and remembered: the swings' volume
   // profiles, the swing highs and lows as levels, the pullback zone, and the opens and prior extremes. The last
   // two came with the profiles until they were split: someone who had those on keeps them.
@@ -210,11 +188,10 @@ export default function BMSBChart({
   const focusRef = useRef(focusRange);
   focusRef.current = focusRange;
   const [candleTimes, setCandleTimes] = useState(null);
-  const [posGroup, setPosGroup] = useState("profitable");
   const [posMeasure, setPosMeasure] = useState("n");
   const posMeasureRef = useRef("n");
   posMeasureRef.current = posMeasure;
-  const posSeriesRef = useRef(null);       // {long, short, markers} in the bottom pane
+  const posSeriesRef = useRef(null);       // {long, short} in the bottom pane
   const showPos = positioningPane && !compact && activeTimeframe !== "1h";   // the long/short record is per 4H candle
   const posH = showPos ? (height >= 500 ? 116 : 92) : 0;
   const trendSeriesRef = useRef(null);
@@ -226,8 +203,6 @@ export default function BMSBChart({
   const showAveragesRef = useRef(showAverages);
   const zoneEndRef = useRef(null);
   const patternSeriesRef = useRef([]);
-  const entryMarkersRef = useRef(null);
-  const entryLinesRef = useRef([]);
   const myEntryLineRef = useRef(null);
 
   const buildChart = useCallback((tf) => {
@@ -347,7 +322,7 @@ export default function BMSBChart({
       try { chart.panes()[1]?.setHeight(posH); } catch (_) { /* older layouts: the pane keeps its share */ }
       // Room above the tallest bar for the pane's label.
       try { chart.priceScale("right", 1).applyOptions({ scaleMargins: { top: 0.24, bottom: 0.04 } }); } catch (_) {}
-      posSeriesRef.current = { long, short, markers: createSeriesMarkers(long, []) };
+      posSeriesRef.current = { long, short };
     }
 
     // ── CTO ribbon (rendered behind BMSB; display only) ──
@@ -428,8 +403,6 @@ export default function BMSBChart({
     setCandleTimes(null);
     setValueTip(null);
     tipPinnedRef.current = false;
-    entryMarkersRef.current = null;
-    entryLinesRef.current = [];
     zoneEndRef.current = null;
     spikeZoneRef.current = null;
     patternSeriesRef.current = [];
@@ -663,8 +636,6 @@ export default function BMSBChart({
       ro.disconnect();
       // Everything tied to this chart's series goes with it, so no effect touches a disposed object.
       candleSeriesRef.current = null;
-      entryMarkersRef.current = null;
-      entryLinesRef.current = [];
       myEntryLineRef.current = null;
       fillPrimRef.current = null;
       valuePrimRef.current = null;
@@ -703,8 +674,7 @@ export default function BMSBChart({
     return cleanup;
   }, [activeTimeframe, buildChart]);
 
-  // Long/short pane: one bar pair per candle from the group's record, dots where the
-  // profitable-trader list was rebuilt.
+  // Long/short pane: one bar pair per candle from the proven traders' record.
   const tfSec = TF_SEC[activeTimeframe];
 
   // Profiles, levels, the pullback zone and the opens: one answer serves all four. Read when any is turned on
@@ -738,23 +708,17 @@ export default function BMSBChart({
       { profiles: showValue, levels: showSwing, zone: showZone, opens: showOpens });
     layer.setVisible(!!body);
   }, [showValue, showSwing, showZone, showOpens, wantAuction, value, valueKey, candleTimes, tfSec, mode]);
-  const posSeries = showPos ? positioning?.groups?.[posGroup] : null;
-  const posBars = useMemo(() => (posSeries ? candleBars(posSeries, posMeasure, tfSec, candleTimes, posGroup) : []),
-    [posSeries, posMeasure, tfSec, candleTimes, posGroup]);
-  // Dots only where the list changed a lot (the daily rebuild usually swaps a handful of wallets).
-  const posRebuilds = useMemo(() => (showPos && posGroup === "profitable"
-    ? rebuildCandles(positioning?.rebuilds, tfSec, candleTimes).filter(r => r.rules || r.hedges || r.joined + r.left >= REBUILD_DOT_MIN) : []),
-    [showPos, posGroup, positioning, tfSec, candleTimes]);
+  const posSeries = showPos ? positioning?.groups?.[COIN_GROUP.key] : null;
+  const posBars = useMemo(() => (posSeries ? candleBars(posSeries, posMeasure, tfSec, candleTimes) : []),
+    [posSeries, posMeasure, tfSec, candleTimes]);
   useEffect(() => {
     const s = posSeriesRef.current;
     if (!s || !candleTimes) return;
     try {
       s.long.setData(posBars.map(b => ({ time: b.time, value: b.long })));
       s.short.setData(posBars.map(b => ({ time: b.time, value: -b.short })));
-      const dot = resolveToken("text4") || "#5b6b6b";
-      s.markers.setMarkers(posRebuilds.map(r => ({ time: r.time, position: "aboveBar", shape: "circle", color: dot, size: 0.4 })));
     } catch (_) { /* the chart was rebuilt meanwhile; the next run fills the new one */ }
-  }, [posBars, posRebuilds, candleTimes]);
+  }, [posBars, candleTimes]);
 
   // Patterns overlay (1D, off by default): necklines and anchor points, display only
   useEffect(() => {
@@ -796,63 +760,8 @@ export default function BMSBChart({
     });
   }, [showPatterns, patterns, mode]);
 
-  // Profitable traders holding this coin: the page passes them in (it shows them in its own
-  // card); elsewhere the chart loads them itself.
-  const ownTraders = useCoinTraders(symbol, showEntries && !traders);
-  const entries = traders ? traders.entries : (showEntries ? ownTraders.entries : null);
-  const opens = showEntries && !traders ? ownTraders.opens : null;
-
-  useEffect(() => {
-    const series = candleSeriesRef.current;
-    entryLinesRef.current.forEach(pl => { try { series?.removePriceLine(pl); } catch (_) {} });
-    entryLinesRef.current = [];
-    try { entryMarkersRef.current?.setMarkers([]); } catch (_) {}
-    if (!series || !candleTimes?.length || !entries?.traders?.length) return;
-    // The candle a fill belongs to: the last candle opening at or before it.
-    const barOf = t => {
-      if (t < candleTimes[0]) return null;
-      let lo = 0, hi = candleTimes.length - 1;
-      while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (candleTimes[mid] <= t) lo = mid; else hi = mid - 1; }
-      return candleTimes[lo];
-    };
-    const markers = [];
-    // With Trader entries on: each of the largest holders' fill bursts as an arrow in their avatar
-    // colour, tagged with their codename's initials, and a dashed line at each side's median
-    // entry. (New positions of every tracked wallet are no longer drawn on the price: the
-    // long/short pane shows them per candle.)
-    const tags = markerTags((entries?.traders || []).map(tr => tr.address));
-    const light = mode === "light";
-    for (const tr of showEntries ? entries?.traders || [] : []) {
-      const tag = tags.get(String(tr.address).toLowerCase()) || tr.label;
-      const color = walletColor(tr.address, light);
-      for (const b of tr.bursts || []) {
-        const time = barOf(b.t);
-        if (time == null) continue;
-        const buy = (b.kind === "open") === (b.side === "long");
-        markers.push({
-          time, price: b.px, position: buy ? "atPriceBottom" : "atPriceTop", shape: buy ? "arrowUp" : "arrowDown",
-          color, text: b.kind === "close" ? `${tag} exit` : tag,
-        });
-      }
-    }
-    markers.sort((a, b) => a.time - b.time);
-    // The markers belong to one series; after a rebuild the old one is disposed, so start anew.
-    try { if (entryMarkersRef.current) entryMarkersRef.current.setMarkers(markers); else entryMarkersRef.current = createSeriesMarkers(series, markers); }
-    catch (_) { entryMarkersRef.current = null; try { entryMarkersRef.current = createSeriesMarkers(series, markers); } catch (__) { return; } }
-    for (const side of showEntries ? ["long", "short"] : []) {
-      const sd = entries?.sides?.[side];
-      if (!sd?.n || !sd.median_entry) continue;
-      try {
-        entryLinesRef.current.push(series.createPriceLine({
-          price: sd.median_entry, color: sideColor(side), lineWidth: 1, lineStyle: LineStyle.Dashed,
-          axisLabelVisible: true, title: `${sd.n} ${side} · median entry`,
-        }));
-      } catch (_) { /* the series was disposed by a rebuild */ }
-    }
-  }, [showEntries, entries, candleTimes, mode]);
-
-  // Your entry: a thicker, longer-dashed line in the side colour, so it reads apart from the
-  // traders' median-entry lines. Redrawn when the chart is rebuilt (candleTimes) or the theme changes.
+  // Your entry: a thicker, longer-dashed line in the side colour, so it reads apart from
+  // the levels. Redrawn when the chart is rebuilt (candleTimes) or the theme changes.
   useEffect(() => {
     const series = candleSeriesRef.current;
     if (myEntryLineRef.current) { try { series?.removePriceLine(myEntryLineRef.current); } catch (_) {} myEntryLineRef.current = null; }
@@ -875,18 +784,6 @@ export default function BMSBChart({
   useEffect(() => {
     if (compact && candleTimes?.length && focusRange) resetViewRef.current?.();
   }, [compact, candleTimes, focusRange?.from, focusRange?.to]);  // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Zoom from a little before the earliest burst on the chart to the latest candle.
-  const firstBurst = Math.min(...(entries?.traders || []).flatMap(tr => (tr.bursts || []).map(b => b.t)));
-  const showEntriesRange = Number.isFinite(firstBurst) && candleTimes?.length ? () => {
-    setShowEntries(true);                       // asked for from the Traders card: draw the fills
-    let i = candleTimes.findIndex(t => t > firstBurst) - 1;
-    if (i < 0) i = firstBurst >= candleTimes[0] ? candleTimes.length - 1 : 0;
-    const last = candleTimes.length - 1;
-    chartRef.current?.timeScale().setVisibleLogicalRange({ from: Math.max(0, Math.min(i, last - 20) - 12), to: last + 4 });
-  } : null;
-
-  useEffect(() => { if (traderApi) traderApi.current = { showEntries: showEntriesRange }; });
 
   // Pressure levels overlay — fetch + render price lines
   useEffect(() => {
@@ -1045,7 +942,7 @@ export default function BMSBChart({
   const layerSwitches = {
     profiles: [showValue, setShowValue], levels: [showSwing, setShowSwing], zone: [showZone, setShowZone], opens: [showOpens, setShowOpens],
     averages: [showAverages, setShowAverages], trend: [showTrend, setShowTrend], ribbon: [showRibbon, setShowRibbon],
-    patterns: [showPatterns, setShowPatterns], entries: [showEntries, setShowEntries], wallets: [showPressure, setShowPressure],
+    patterns: [showPatterns, setShowPatterns], wallets: [showPressure, setShowPressure],
   };
   const layersOnMap = Object.fromEntries(Object.entries(layerSwitches).map(([k, [on]]) => [k, on]));
   const waiting = auctionNote(valueNote);
@@ -1143,7 +1040,6 @@ export default function BMSBChart({
             {activeTimeframe !== "1h" && <p><b>Ribbon</b>: four moving averages coloured by trend on closed candles: gold up, blue down, grey no clear trend.{ribbon?.current === "grey" && ribbon.last_actionable ? ` The last trend was ${ribbon.last_actionable}.` : ""}</p>}
             {activeTimeframe === "1d" && <p><b>Patterns</b>: detected chart patterns with their measured track record.</p>}
             {activeTimeframe === "1h" && <p>1H: one-hour candles, for this chart only. Signals, the trend line and the ribbon are computed on 4H and 1D.</p>}
-            <p><b>Trader entries</b>: where the largest profitable traders holding this coin are. Dashed lines: their median entry, per side. Arrows: their fills, each drawn in the colour of their avatar and tagged with their name's initials (Arctic Mako is AM). Each arrow is a burst of their fills on Hyperliquid at its average price: up for buying, down for selling, tagged "exit" when it reduced the position. Information, not a signal.</p>
             <p><b>Wallet levels</b>: liquidation clusters and the stop, take-profit and limit-order levels of tracked wallets. Orders can change or be cancelled.</p>
           </HelpTip>
 
@@ -1212,9 +1108,9 @@ export default function BMSBChart({
       {/* ── Chart container; the candle readout floats over it only while the pointer is on a candle ── */}
       <div style={{ position: "relative" }}>
         <div className="price-chart-canvas" ref={containerRef} style={{ width: "100%", height: height + posH }} />
-        {showPos && !loading && !error && posTop != null && <PaneLabel top={posTop} group={posGroup} measure={posMeasure} />}
-        {showPos && posTip && posTop != null && <PaneTip tip={posTip} top={posTop} group={posGroup} measure={posMeasure}
-          bar={posBars.find(b => b.time === posTip.time)} rebuild={posRebuilds.find(r => r.time === posTip.time)}
+        {showPos && !loading && !error && posTop != null && <PaneLabel top={posTop} measure={posMeasure} />}
+        {showPos && posTip && posTop != null && <PaneTip tip={posTip} top={posTop} measure={posMeasure}
+          bar={posBars.find(b => b.time === posTip.time)}
           tf={activeTimeframe} width={containerRef.current?.clientWidth || 0} />}
         {valueTip && value?.body && <ValueTip tip={valueTip} body={value.body} last={lastCloseRef.current}
           width={containerRef.current?.clientWidth || 0} height={height} />}
@@ -1234,9 +1130,9 @@ export default function BMSBChart({
           {hoverCandle.live && <span style={{color:col('#91b9e8')}}>Live</span>}
         </div>}
       </div>
-      {showPos && !error && recent && <RecentStrip key={symbol} data={recent.data} failed={recent.failed} group={posGroup} measure={posMeasure} />}
-      {showPos && !error && <PositioningBar group={posGroup} setGroup={setPosGroup} measure={posMeasure} setMeasure={setPosMeasure}
-        series={posSeries} bars={posBars} rebuilds={posRebuilds} hoverTime={hoverCandle?.time ?? null} failed={positioningFailed} recentOn={!!recent} />}
+      {showPos && !error && recent && <RecentStrip key={symbol} data={recent.data} failed={recent.failed} measure={posMeasure} />}
+      {showPos && !error && <PositioningBar measure={posMeasure} setMeasure={setPosMeasure}
+        series={posSeries} bars={posBars} hoverTime={hoverCandle?.time ?? null} failed={positioningFailed} recentOn={!!recent} />}
       {!loading && !error && spike && showTrend && <div style={{padding:'10px 18px',fontSize:12,color:T.text3,borderTop:`1px solid ${T.border}`,lineHeight:1.6}}>
         {spike.superseded
           ? <><strong style={{color:T.text2}}>Spike superseded</strong> · price has since closed above the spike's peak ({new Intl.NumberFormat('en',{maximumSignificantDigits:6}).format(spike.peak)}), so the trend resumed and the after-the-spike zone no longer applies.</>
@@ -1250,8 +1146,6 @@ export default function BMSBChart({
             </HelpTip></>
           : <>Spike detected; no history for this timeframe yet.</>}
       </div>}
-      {!traders && !loading && !error && showEntries && entries && <TraderEntries entries={entries} onShow={showEntriesRange} />}
-      {!traders && !loading && !error && showEntries && opens && <WalletOpens opens={opens} />}
 
       {!loading && !error && showPatterns && activeTimeframe === "1d" && (
         <div style={{padding:"12px 18px",borderTop:`1px solid ${T.border}`,color:T.text3,fontSize:12,lineHeight:1.6}}>
@@ -1281,52 +1175,44 @@ export default function BMSBChart({
   );
 }
 
-// Under the chart: which group the bottom pane shows, its numbers at the hovered candle (the
+// Under the chart: whose positions the bottom pane shows, their numbers at the hovered candle (the
 // latest reading otherwise), the measure, and the definitions.
 const POS_MEASURES = [{ key: "n", label: "Traders", title: "Wallets on each side" }, { key: "usd", label: "$", title: "Position value on each side" }];
 
-function PositioningBar({ group, setGroup, measure, setMeasure, series, bars, rebuilds, hoverTime, failed, recentOn }) {
-  const defs = groupDefinitions(useRosterCounts());
-  const { width } = useViewport();
-  const narrow = width < 640;
+function PositioningBar({ measure, setMeasure, series, bars, hoverTime, failed, recentOn }) {
+  const defs = groupDefinitions();
   const pts = points(series, measure);
   const fmt = measure === "usd" ? fmtPosUsd : count;
   const at = hoverTime != null ? bars.find(b => b.time === hoverTime) : latest(pts);
-  const rebuilt = hoverTime != null && rebuilds.find(r => r.time === hoverTime);
   const stamp = hoverTime == null && at ? new Date(at.t * 1000).toISOString().slice(11, 16) : null;
   let read;
   if (!series) read = <span className="chart-pos-dim">{failed ? "Could not load the readings" : "Loading…"}</span>;
   else if (!recorded(pts)) read = <span className="chart-pos-dim">Not recorded yet</span>;
   else if (!at) read = <span className="chart-pos-dim">No reading at this candle</span>;
   else read = <><b className="chart-pos-l">{fmt(at.long)}</b> long<span className="chart-pos-sep">·</span><b className="chart-pos-s">{fmt(at.short)}</b> short
-    {rebuilt && <span className="chart-pos-dim"> · {rebuilt.hedges ? "counting changed" : rebuilt.rules ? "list rules changed" : "list rebuilt"}</span>}
     {stamp && <span className="chart-pos-dim"> · {stamp} UTC</span>}</>;
   return <div className="chart-pos-bar">
-    <Tabs small label="Wallet group" items={COIN_GROUPS.map(g => ({ key: g.key, label: narrow ? g.short : g.name, title: `${g.name}: ${g.sub}` }))} value={group} onChange={setGroup} />
+    <span className="chart-recent-title">{COIN_GROUP.name}</span>
     <span className="chart-pos-read" aria-live="off">{read}</span>
     <span className="chart-pos-end">
       <Tabs small label="Measure" items={POS_MEASURES} value={measure} onChange={setMeasure} />
       <HelpTip title="Long and short" width={420}>
         <p>The bars in the pane under the candles: wallets (or dollars) long above the line, short below it, one pair per candle from the reading at its close; the current candle shows the latest. Each wallet counts once.</p>
-        {recentOn && <p>The 24h strip under the chart: the last 24 hours, one pair per half hour (per hour for proven traders, UTC) from the reading at its end, the newest on the right; dashed lines mark the 4-hour closes. Tap or point at a bar to read it.</p>}
-        <p>{defs.profitable}</p>
+        {recentOn && <p>The 24h strip under the chart: the last 24 hours, one pair per hour (UTC) from the reading at its end, the newest on the right; dashed lines mark the 4-hour closes. Tap or point at a bar to read it.</p>}
         <p>{defs.proven}</p>
         <p>{defs.netting}</p>
-        <p>Dots on Profitable traders: the list was rebuilt with {REBUILD_DOT_MIN} or more wallets joining or leaving, its rules changed, or the counting changed. A step there is the list changing, not trading.</p>
       </HelpTip>
     </span>
   </div>;
 }
 
-// The pane's own label, top left: which group, and which way is long.
-function PaneLabel({ top, group, measure }) {
-  const g = COIN_GROUPS.find(x => x.key === group);
+// The pane's own label, top left: whose positions, and which way is long.
+function PaneLabel({ top, measure }) {
   return <div className="chart-pane-label" style={{ top: top + 5 }}>
-    {g?.name}<span className="chart-pane-label-more"> · {measure === "usd" ? "dollars" : "wallets"} long above the line, short below</span>
+    {COIN_GROUP.name}<span className="chart-pane-label-more"> · {measure === "usd" ? "dollars" : "wallets"} long above the line, short below</span>
   </div>;
 }
 
-// Hovering the pane: the candle's numbers, and what a dot there means.
 // What the Value line or tag under the pointer is: its plain name, its price and how far that is from the
 // last price, then what it is, how traders use it and what was found where it was tested. Beside the pointer;
 // above it in the lower half of the chart.
@@ -1345,20 +1231,15 @@ function ValueTip({ tip, body, last, width, height }) {
   </div>;
 }
 
-function PaneTip({ tip, top, group, measure, bar, rebuild, tf, width }) {
-  const g = COIN_GROUPS.find(x => x.key === group);
+// Hovering the pane: the candle's numbers.
+function PaneTip({ tip, top, measure, bar, tf, width }) {
   const fmt = measure === "usd" ? fmtPosUsd : count;
   const d = new Date(tip.time * 1000);
   const when = `${d.toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "short" })}${tf === "1d" ? "" : ` ${String(d.getUTCHours()).padStart(2, "0")}:00`} UTC`;
   const left = tip.x > width - 300 ? Math.max(8, tip.x - 292) : tip.x + 14;
   return <div className="chart-pane-tip" style={{ left, top: top + 26 }} role="status">
-    <span className="chart-pane-tip-head">{g?.name} · {when}</span>
+    <span className="chart-pane-tip-head">{COIN_GROUP.name} · {when}</span>
     {bar ? <span><b className="chart-pos-l">{fmt(bar.long)}</b> long<span className="chart-pos-sep">·</span><b className="chart-pos-s">{fmt(bar.short)}</b> short</span>
       : <span className="chart-pos-dim">No reading for this candle</span>}
-    {rebuild && <span className="chart-pane-tip-note">{rebuild.hedges
-      ? "Dot: from here, shorts covered by the same coin held on Hyperliquid spot or staked are not counted (a funding trade, not a bet on price). A step at the dot is the counting changing, not trading."
-      : rebuild.rules
-      ? "Dot: the list's rules changed here. A step at the dot is the list changing, not trading."
-      : `Dot: the list was rebuilt here: ${rebuild.joined} wallets joined${rebuild.left ? `, ${rebuild.left} left` : ""}. A step at the dot is the list changing, not trading.`}</span>}
   </div>;
 }

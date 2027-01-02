@@ -4511,8 +4511,6 @@ async def market_history_derive():
 
 _COIN_POS_CACHE: dict = {}                # (coin, days) -> (when, encoded body): a minute, at most 32
 _COIN_POS_CACHE_MAX = 32
-_COIN_POS_LIVE: list = [0.0, {}]          # [when, profitable_lean_by_coin()]: the live point, a minute
-COIN_POS_REBUILD_MIN = 5                  # list changes smaller than this get no marker
 
 
 def _lean_min_version() -> Optional[int]:
@@ -4522,63 +4520,18 @@ def _lean_min_version() -> Optional[int]:
     return hl.LEAN_VERSION if hl._hedges.ready() else None
 
 
-def _profitable_live() -> Optional[dict]:
-    """Profitable traders per coin from the latest readings, or None when the readings are stale."""
-    import degrade
-    import hl_intelligence as hl
-    as_of = degrade.positions_as_of()
-    if not as_of or degrade.is_stale(as_of, degrade.positions_limit()) or not hl.profitable_traders_positioned():
-        return None
-    if time.time() - _COIN_POS_LIVE[0] > 60:
-        _COIN_POS_LIVE[:] = [time.time(), hl.profitable_lean_by_coin()]
-    return _COIN_POS_LIVE[1]
+def _proven_group(rows: list, **extra) -> dict:
+    """Readings [t, wallets long, short, USD long, short] as the chart's columns, the last one the live point."""
+    cols = {k: [int(round(r[i])) for r in rows] for i, k in enumerate(("t", "ln", "sn", "lu", "su"))}
+    return {**cols, "live": bool(rows), **extra}
 
 
 def _coin_positioning_body(coin: str, days: int, now: float) -> dict:
+    """Proven traders: the first hourly reading after each 4h close, and the latest as the live point."""
     import proven_service
-    from hl_persistence import load_coin_lean, load_roster_rebuilds
-    since = now - days * 86400
-    groups: dict = {}
-
-    def series():
-        return {"t": [], "ln": [], "sn": [], "lu": [], "su": [], "live": False}
-
-    def put(s, t, v):
-        s["t"].append(int(t))
-        for k, x in zip(("ln", "sn", "lu", "su"), v if v is not None else (None,) * 4):
-            s[k].append(None if x is None else int(round(x)))
-
-    # Profitable traders: the 4h record. A recorded close without the coin means none of them held it.
-    p = groups["profitable"] = series()
-    bars, vals = load_coin_lean(coin, since)
-    for b in bars:
-        put(p, b, vals.get(b, (0, 0, 0, 0)))
-    live = _profitable_live()
-    if live is not None and (not bars or now - bars[-1] > 60):
-        r = live.get(coin)
-        put(p, int(now // 60) * 60, (r["long"], r["short"], r["long_usd"], r["short_usd"]) if r else (0, 0, 0, 0))
-        p["live"] = True
-
-    # Proven traders: the first hourly reading after each 4h close, and the latest as the live point.
-    s, slot = series(), None
-    rows = [r for r in proven_service.coin_series(coin) if r[0] >= since]
-    for r in rows:
-        if r[0] // 14400 != slot:
-            put(s, r[0], r[1:])
-        slot = r[0] // 14400
-    if rows:
-        put(s, rows[-1][0], rows[-1][1:])
-        s["live"] = True
-    groups["proven"] = s
-
-    # Wallets with a position now in each group (all markets), for the definitions.
-    held: dict = {}
-    if live is not None:
-        import hl_intelligence as hl
-        held["profitable"] = hl.profitable_traders_positioned()
-    rebuilds = [{"t": int(t), "joined": j, "left": lft, "note": note} for t, _, j, lft, note in load_roster_rebuilds(since)
-                if note or (j is not None and j + (lft or 0) >= COIN_POS_REBUILD_MIN)]
-    return {"coin": coin, "days": days, "groups": groups, "rebuilds": rebuilds, "held": held}
+    rows = [r for r in proven_service.coin_series(coin) if r[0] >= now - days * 86400]
+    kept = [r for i, r in enumerate(rows) if not i or r[0] // 14400 != rows[i - 1][0] // 14400]
+    return {"coin": coin, "days": days, "groups": {"proven": _proven_group(kept + rows[-1:])}}
 
 
 @app.get("/api/btc-band")
@@ -4593,12 +4546,9 @@ async def btc_band_view():
 
 @app.get("/api/coin-positioning")
 async def coin_positioning(coin: str = Query(..., min_length=1, max_length=40), days: int = Query(30, ge=1, le=90)):
-    """One coin's long and short over time for two groups of wallets: profitable traders (trader_lean,
-    the 4h record) and proven traders (proven_service, hourly readings; 30 days), each with its latest
-    reading appended (``live``). Per group: t (unix s), wallets long and short (ln, sn) and USD
-    long and short (lu, su), null where nothing was recorded for the coin. ``rebuilds``: when the
-    profitable-trader list changed, since its counts step there without any trading.
-    Builder-dex coins (xyz:) are in neither record: ``covered`` is false."""
+    """One coin's long and short over time for the proven traders (proven_service, hourly readings; 30 days), the
+    latest reading appended (``live``): t (unix s), wallets long and short (ln, sn) and USD long and short (lu, su).
+    Builder-dex coins (xyz:) are not in the record: ``covered`` is false."""
     import json
     from fastapi.responses import Response
     from hl_intelligence import _normalize_coin
@@ -4609,7 +4559,7 @@ async def coin_positioning(coin: str = Query(..., min_length=1, max_length=40), 
     if hit and now - hit[0] < 60:
         return Response(content=hit[1], media_type="application/json")
     if not c or c.startswith("xyz:"):
-        body = {"coin": c, "days": days, "covered": False, "groups": {}, "rebuilds": [], "held": {}}
+        body = {"coin": c, "days": days, "covered": False, "groups": {}}
     else:
         body = {**_coin_positioning_body(c, days, now), "covered": True}
     raw = json.dumps(body, separators=(",", ":")).encode()
@@ -4621,32 +4571,10 @@ async def coin_positioning(coin: str = Query(..., min_length=1, max_length=40), 
     return Response(content=raw, media_type="application/json")
 
 
-def _coin_recent_body(coin: str, hours: int, now: float, record) -> dict:
-    """record: cohorts store recent_history(), read in a thread by the route."""
+def _coin_recent_body(coin: str, hours: int, now: float) -> dict:
     import proven_service
-    since = now - hours * 3600
-    groups: dict = {g: {"t": [], "ln": [], "sn": [], "lu": [], "su": [], "live": False, "slot_s": slot}
-                    for g, slot in (("profitable", 1800), ("proven", 3600))}
-
-    def put(g, t, v):
-        s = groups[g]
-        s["t"].append(int(t))
-        for k, x in zip(("ln", "sn", "lu", "su"), v if v is not None else (None,) * 4):
-            s[k].append(None if x is None else int(round(x)))
-
-    times, vals = record
-    for ts, recorded in times:
-        put("profitable", ts, vals.get(ts, (0, 0, 0, 0)) if recorded else None)
-    live = _profitable_live()
-    if live is not None and now - (times[-1][0] if times else 0) > 60:
-        r = live.get(coin)
-        put("profitable", int(now // 60) * 60, (r["long"], r["short"], r["long_usd"], r["short_usd"]) if r else (0, 0, 0, 0))
-        groups["profitable"]["live"] = True
-    rows = [r for r in proven_service.coin_series(coin) if r[0] >= since]
-    for r in rows + rows[-1:]:                    # the latest also as the live point
-        put("proven", r[0], r[1:])
-    groups["proven"]["live"] = bool(rows)
-    return {"coin": coin, "hours": hours, "slot_s": 1800, "groups": groups}
+    rows = [r for r in proven_service.coin_series(coin) if r[0] >= now - hours * 3600]
+    return {"coin": coin, "hours": hours, "groups": {"proven": _proven_group(rows + rows[-1:], slot_s=3600)}}
 
 
 @app.get("/api/proven-traders")
@@ -4661,9 +4589,8 @@ async def proven_traders_view():
 
 @app.get("/api/coin-positioning/recent")
 async def coin_positioning_recent(coin: str = Query(..., min_length=1, max_length=40), hours: int = Query(24, ge=1, le=72)):
-    """The last hours of one coin's long and short, one reading per 30 minutes for profitable
-    traders (cohorts coin_recent, kept 3 days) and per hour for proven traders, with each group's
-    latest reading appended (``live``) and its spacing (``slot_s``). Same shape as /api/coin-positioning."""
+    """The last hours of one coin's long and short, one reading per hour for the proven traders, the latest
+    appended (``live``), and their spacing (``slot_s``). Same shape as /api/coin-positioning."""
     import json
     from fastapi.responses import Response
     from hl_intelligence import _normalize_coin
@@ -4676,9 +4603,7 @@ async def coin_positioning_recent(coin: str = Query(..., min_length=1, max_lengt
     if not c or c.startswith("xyz:"):
         body = {"coin": c, "hours": hours, "covered": False, "groups": {}}
     else:
-        from cohorts.sweeper import store as cohort_store
-        record = await asyncio.to_thread(cohort_store().recent_history, c, now - hours * 3600)
-        body = {**_coin_recent_body(c, hours, now, record), "covered": True}
+        body = {**_coin_recent_body(c, hours, now), "covered": True}
     raw = json.dumps(body, separators=(",", ":")).encode()
     for k in [k for k, v in _COIN_POS_CACHE.items() if now - v[0] >= 60]:
         del _COIN_POS_CACHE[k]

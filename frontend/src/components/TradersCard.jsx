@@ -20,7 +20,7 @@ function Bar({ longPct, className = "" }) {
 
 // Tracked traders on one coin: two bars (profitable traders, all tracked wallets), the largest
 // profitable holders, and the new positions one click deeper.
-export default function TradersCard({ symbol, sm, traders, onShowEntries, spot, price = null }) {
+export default function TradersCard({ symbol, sm, traders, spot, price = null }) {
   const [openings, setOpenings] = useState(false);
   const defs = groupDefinitions(useRosterCounts());
   const coin = (symbol || "").split("/")[0];
@@ -69,7 +69,7 @@ export default function TradersCard({ symbol, sm, traders, onShowEntries, spot, 
         // The bar above already says when none hold it.
         const list = traders?.entries?.traders?.length > 0 || (traders?.loading && !traders.entries);
         return list
-          ? <TraderEntries entries={traders.entries} loading={traders.loading} onShow={onShowEntries} price={price} footer={traders.entries ? more : null} />
+          ? <TraderEntries entries={traders.entries} loading={traders.loading} price={price} footer={traders.entries ? more : null} />
           : more && <div className="te-foot tc-foot">{more}</div>;
       })()}
       {traders?.opens && openings && <WalletOpens opens={traders.opens} />}
