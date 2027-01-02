@@ -26,6 +26,7 @@ import {
 } from "lightweight-charts";
 import { col, T, alpha, REGIME_META, SIGNAL_META, resolveToken, getBaseSymbol } from "../theme.js";
 import { keepChartFont } from "../utils/chartFont.js";
+import { loadChart } from "../utils/chartData.js";
 import { sideColor } from "../utils/traderFormat.js";
 import { candleBars, points, latest, recorded, count } from "../utils/coinPositioning.js";
 import { usd as fmtPosUsd } from "../utils/cohorts.js";
@@ -114,9 +115,9 @@ const TF_SEC = { "1h": 3600, "4h": 14400, "1d": 86400 };
 const pageTf = tf => (tf === "1d" ? "1d" : "4h");
 
 const TIMEFRAMES = [
-  { key: "1h",  label: "1H",  limit: 600,  apiTf: "1h", barSpace: 8 },   // 25 days, read on demand
-  { key: "4h",  label: "4H",  limit: 600,  apiTf: "4h", barSpace: 8 },   // the server loads 600 bars (~100 days); the 200-day MA needs 1D
-  { key: "1d",  label: "1D",  limit: 500,  apiTf: "1d", barSpace: 10 },  // ~500 days — enough for 200 MA + visible range
+  { key: "1h",  label: "1H", apiTf: "1h", barSpace: 8 },   // 25 days, read on demand
+  { key: "4h",  label: "4H", apiTf: "4h", barSpace: 8 },   // the server loads 600 bars (~100 days); the 200-day MA needs 1D
+  { key: "1d",  label: "1D", apiTf: "1d", barSpace: 10 },  // ~500 days — enough for 200 MA + visible range
 ];
 
 export default function BMSBChart({
@@ -205,6 +206,8 @@ export default function BMSBChart({
   const zoneEndRef = useRef(null);
   const patternSeriesRef = useRef([]);
   const myEntryLineRef = useRef(null);
+  const candlesRef = useRef(null);
+  const markersRef = useRef(null);         // the signal, floor and climax marks
 
   const buildChart = useCallback((tf) => {
     if (!containerRef.current || !symbol) return;
@@ -395,7 +398,6 @@ export default function BMSBChart({
     // ── Fetch data ──
     const tfConfig = TIMEFRAMES.find(t => t.key === tf) || TIMEFRAMES[2];
     const apiTf = tfConfig.apiTf || tf;
-    const encoded = encodeURIComponent(symbol);
     setLoading(true);
     setHoverCandle(null);
     setRibbon(null);
@@ -410,12 +412,7 @@ export default function BMSBChart({
     patternSeriesRef.current = [];
     setError(null);
 
-    fetch(`${API_BASE}/api/chart/${encoded}?timeframe=${apiTf}&limit=${tfConfig.limit}`)
-      .then(async r => {
-        const data = await r.json();
-        if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : `Chart unavailable (${r.status})`);
-        return data;
-      })
+    loadChart(symbol, apiTf)
       .then(data => {
         if (cancelled) return;
 
@@ -500,43 +497,8 @@ export default function BMSBChart({
             }
           }
 
-          // Anchor the signal to its recorded first-seen candle, never the live bar.
-          const markerDef = signal && SIGNAL_MARKER[signal];
-          if (markerDef) {
-            const last = data.candles[data.candles.length - 1];
-            const markerTime = (!signalTimeframe || signalTimeframe === apiTf)
-              ? signalCandleTime(data.candles, signalFirstSeenAt, TF_SEC[apiTf])
-              : null;
-            const markers = markerTime == null ? [] : [{
-              time: markerTime,
-              position: markerDef.position,
-              color: col(markerDef.color),
-              shape: markerDef.shape,
-              text: markerDef.text,
-            }];
-
-            if (floorConfirmed) {
-              markers.push({
-                time: last.time,
-                position: "belowBar",
-                color: col("#34d399"),
-                shape: "circle",
-                text: "FLOOR · current",
-              });
-            }
-            if (exhaustionState === "CLIMAX") {
-              markers.push({
-                time: last.time,
-                position: "aboveBar",
-                color: col("#fbbf24"),
-                shape: "circle",
-                text: "CLIMAX · current",
-              });
-            }
-
-            markers.sort((a, b) => a.time - b.time);
-            createSeriesMarkers(candleSeries, markers);
-          }
+          candlesRef.current = data.candles;
+          markersRef.current = createSeriesMarkers(candleSeries, []);
 
           // ── Current price line ──
           const lastCandle = data.candles[data.candles.length - 1];
@@ -638,6 +600,8 @@ export default function BMSBChart({
       ro.disconnect();
       // Everything tied to this chart's series goes with it, so no effect touches a disposed object.
       candleSeriesRef.current = null;
+      candlesRef.current = null;
+      markersRef.current = null;
       myEntryLineRef.current = null;
       fillPrimRef.current = null;
       valuePrimRef.current = null;
@@ -653,7 +617,7 @@ export default function BMSBChart({
       try { chart.remove(); } catch (_) { /* ignore */ }
       chartRef.current = null;
     };
-  }, [symbol, height, signal, signalFirstSeenAt, signalTimeframe, regime, exhaustionState, floorConfirmed, mode, compact, showPos, posH]);
+  }, [symbol, height, mode, compact, showPos, posH]);
 
   // Overlay toggles: the trend line (with the after-the-spike zone) and the trend ribbon, off by default.
   useEffect(() => {
@@ -675,6 +639,24 @@ export default function BMSBChart({
     const cleanup = buildChart(activeTimeframe);
     return cleanup;
   }, [activeTimeframe, buildChart]);
+
+  // The signal at its recorded first-seen candle (never the live bar), and a confirmed floor or a climax on the last
+  // one. Drawn on the chart already there: a changed reading does not load the candles again.
+  useEffect(() => {
+    const marks = markersRef.current, candles = candlesRef.current;
+    if (!marks || !candles?.length) return;
+    const out = [], def = signal && SIGNAL_MARKER[signal];
+    if (def) {
+      const last = candles[candles.length - 1];
+      const at = !signalTimeframe || signalTimeframe === activeTimeframe
+        ? signalCandleTime(candles, signalFirstSeenAt, TF_SEC[activeTimeframe]) : null;
+      if (at != null) out.push({ time: at, position: def.position, color: col(def.color), shape: def.shape, text: def.text });
+      if (floorConfirmed) out.push({ time: last.time, position: "belowBar", color: col("#34d399"), shape: "circle", text: "FLOOR · current" });
+      if (exhaustionState === "CLIMAX") out.push({ time: last.time, position: "aboveBar", color: col("#fbbf24"), shape: "circle", text: "CLIMAX · current" });
+      out.sort((a, b) => a.time - b.time);
+    }
+    try { marks.setMarkers(out); } catch (_) { /* the chart is gone */ }
+  }, [signal, signalFirstSeenAt, signalTimeframe, floorConfirmed, exhaustionState, activeTimeframe, candleTimes, mode]);
 
   // Long/short pane: one bar pair per candle from the proven traders' record.
   const tfSec = TF_SEC[activeTimeframe];
