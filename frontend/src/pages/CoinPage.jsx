@@ -6,6 +6,7 @@ import Tabs from "../components/Tabs.jsx";
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from "react";
 import useFullRow from "../hooks/useFullRow.js";
 import { apiFetch } from "../edge.js";
+import { addressSymbol } from "../utils/chartData.js";
 import { Star, ChevronLeft } from "lucide-react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { col, T, REGIME_META, SIGNAL_META, heatColor, phaseColor, exhaustMeta, fmt, zBar, getBaseSymbol, getTVSymbol } from "../theme.js";
@@ -226,6 +227,8 @@ export default function CoinPage({ scanData4h, scanData1d, urlSymbol }) {
       || null;
   }, [scanData4h, scanData1d, urlSymbol, timeframe, marketKind]);
   const data = useFullRow(listRow);
+  // The chart does not wait for the scanner's list: the address is enough to read its candles.
+  const chartSymbol = data?.symbol || addressSymbol(urlSymbol, marketKind);
 
   // "Trade on Hyperliquid" drops "Trade on" only when the full label would push the actions off the
   // title line (a long ticker, a two-line setup pair, the 4H+1D note). When even the short label does
@@ -255,8 +258,8 @@ export default function CoinPage({ scanData4h, scanData1d, urlSymbol }) {
   // Tracked traders on this coin: listed in the Traders card.
   const traders = useCoinTraders(data?.symbol, !!data);
   // Long and short of groups of wallets, as bars under the chart's candles.
-  const positioning = useCoinPositioning(data?.symbol, !!data);
-  const recentPositioning = useCoinPositioningRecent(data?.symbol, !!data);
+  const positioning = useCoinPositioning(chartSymbol, !!chartSymbol);
+  const recentPositioning = useCoinPositioningRecent(chartSymbol, !!chartSymbol);
 
   // Set document title
   useEffect(() => {
@@ -265,6 +268,49 @@ export default function CoinPage({ scanData4h, scanData1d, urlSymbol }) {
     }
     return () => { document.title = "Reflex"; };
   }, [data]);
+
+  // One element before and after the scanner's row arrives (same key), so the chart is built once.
+  const chart = chartSymbol && (
+    <div key="chart" style={{ marginBottom: 20 }}>
+      <BMSBChart
+        symbol={chartSymbol}
+        timeframe={timeframe}
+        timeframeControl={false}
+        height={chartH}
+        signal={data?.signal}
+        signalFirstSeenAt={data?.signal_first_seen_at}
+        signalTimeframe={data?.timeframe}
+        regime={data?.regime}
+        exhaustionState={data?.exhaustion_state}
+        floorConfirmed={data?.floor_confirmed}
+        showSetup={false}
+        myEntry={myEntry}
+        positioningPane={!getBaseSymbol(chartSymbol).toLowerCase().startsWith("xyz:")}
+        positioning={positioning.data}
+        positioningFailed={positioning.failed}
+        recent={recentPositioning}
+      />
+    </div>
+  );
+
+  if (!data && chartSymbol && !availability?.unlisted && !availability?.exclusion_reason) {
+    return (
+      <div style={{ padding: isMobile ? 16 : 24, paddingBottom: isMobile ? 80 : 96 }}>
+        <div className="coin-head" style={{ display: "flex", alignItems: "center", gap: "6px 12px", marginBottom: 20, flexWrap: "wrap" }}>
+          <button type="button" onClick={goBack} className="coin-back" aria-label={`Back to ${backLabel}`} title={`Back to ${backLabel}`}>
+            <ChevronLeft size={isMobile ? 24 : 26} strokeWidth={2} aria-hidden="true" />
+          </button>
+          <TokenLogo symbol={chartSymbol} size={isMobile ? 32 : 40} />
+          <span style={{ fontSize: isMobile ? 24 : 32, fontWeight: 700, color: T.text1, fontFamily: T.font, letterSpacing: "-0.02em" }}>{getBaseSymbol(chartSymbol)}</span>
+          <div className="coin-head-actions"><div className="coin-tabs">
+            <Tabs small label="Timeframe" items={[{ key: "4h", label: "4H" }, { key: "1d", label: "1D" }]} value={timeframe} onChange={setTimeframe} />
+          </div></div>
+        </div>
+        {chart}
+        <p className="coin-availability-note" role="status">{availabilityError ? retryAvailability : "The scanner's reading is loading."}</p>
+      </div>
+    );
+  }
 
   if (!data || availability?.unlisted || availability?.exclusion_reason) {
     return (
@@ -342,27 +388,7 @@ export default function CoinPage({ scanData4h, scanData1d, urlSymbol }) {
         </p>;
       })()}
 
-      {/* Chart — full width */}
-      <div style={{ marginBottom: 20 }}>
-        <BMSBChart
-          symbol={data.symbol}
-          timeframe={timeframe}
-          timeframeControl={false}
-          height={chartH}
-          signal={data.signal}
-          signalFirstSeenAt={data.signal_first_seen_at}
-          signalTimeframe={data.timeframe}
-          regime={data.regime}
-          exhaustionState={data.exhaustion_state}
-          floorConfirmed={data.floor_confirmed}
-          showSetup={false}
-          myEntry={myEntry}
-          positioningPane={!getBaseSymbol(data.symbol).toLowerCase().startsWith("xyz:")}
-          positioning={positioning.data}
-          positioningFailed={positioning.failed}
-          recent={recentPositioning}
-        />
-      </div>
+      {chart}
 
       <section className="analysis-evidence coin-evidence">
         <article className="analysis-card">

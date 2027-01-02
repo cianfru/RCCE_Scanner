@@ -18,6 +18,7 @@ import { feedNeeds, needsKey } from "./utils/feedNeeds.js";
 import { overlayPrices, priceMoves } from "./utils/livePrices.js";
 import { mergeSparklines } from "./utils/scanRows.js";
 import { apiFetch } from "./edge.js";
+import { addressSymbol, loadChart } from "./utils/chartData.js";
 import useFullRow from "./hooks/useFullRow.js";
 import FadeIn from "./components/FadeIn.jsx";
 import MarketSummary from "./components/MarketSummary.jsx";
@@ -52,7 +53,8 @@ const SignalLogPanel = lazy(() => import("./components/SignalLogPanel.jsx"));
 const AnalyticsPanel = lazy(() => import("./components/AnalyticsPanel.jsx"));
 const TradFiPanel = lazy(() => import("./components/TradFiPanel.jsx"));
 const HyperLensPanel = lazy(() => import("./components/HyperLensPanel.jsx"));
-const CoinPage = lazy(() => import("./pages/CoinPage.jsx"));
+const loadCoinPage = () => import("./pages/CoinPage.jsx");
+const CoinPage = lazy(loadCoinPage);
 const RadarPage = lazy(() => import("./pages/RadarPage.jsx"));
 const BridgePage = lazy(() => import("./pages/BridgePage.jsx"));
 const TraderPage = lazy(() => import("./pages/TraderPage.jsx"));
@@ -190,6 +192,18 @@ export default function App() {
     if (!m) return null;
     try { return decodeURIComponent(m[1]); } catch { return m[1]; }
   }, [path]);
+
+  // The candles are asked for while the coin page's own code still loads; elsewhere that code is fetched when idle.
+  useEffect(() => {
+    if (coinPageSymbol) {
+      const q = new URLSearchParams(window.location.search);
+      const symbol = addressSymbol(coinPageSymbol, q.get("market") === "spot" || coinPageSymbol.includes("/USDC") ? "spot" : "perpetual");
+      if (symbol) loadChart(symbol, timeframeFrom(window.location.search)).catch(() => {});   // the chart shows a failure
+      return undefined;
+    }
+    const t = setTimeout(() => loadCoinPage().catch(() => {}), 4000);
+    return () => clearTimeout(t);
+  }, [coinPageSymbol]);
 
   // Navigate to coin page on row click (shift+click → DetailPanel slide-out).
   // The coin page gets the timeframe and the view to return to (?from=), plus the scroll position.
