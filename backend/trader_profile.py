@@ -635,6 +635,19 @@ async def fills(address: str, coin: Optional[str] = None, since: Optional[float]
             "fills": sel[:limit], "truncated": len(sel) > limit, "covered_from": got.get("covered_from")}
 
 
+async def _by_market(trips: List[dict]) -> Optional[dict]:
+    """The same trades by where the market stood when each was opened (trade_market.py); None if its record fails."""
+    def build():
+        import market_history
+        import trade_market
+        return trade_market.by_market(trips, market_history.all_days())
+    try:
+        return await asyncio.to_thread(build)
+    except Exception:
+        logger.warning("Trades by market failed", exc_info=True)
+        return None
+
+
 async def history(address: str, coin: Optional[str] = None, offset: int = 0, limit: int = 20) -> dict:
     """Closed positions (round trips), most recent first, paginated."""
     from hl_intelligence import _normalize_coin
@@ -646,6 +659,6 @@ async def history(address: str, coin: Optional[str] = None, offset: int = 0, lim
         counts[tr["coin"]] = counts.get(tr["coin"], 0) + 1
     trips = [tr for tr in every if _match(coin, tr["hl_coin"])]
     return {"address": address.lower(), "total": len(trips), "offset": offset, "limit": limit,
-            "trips": trips[offset:offset + limit], "covered_from": got.get("covered_from"),
+            "trips": trips[offset:offset + limit], "by_market": await _by_market(trips), "covered_from": got.get("covered_from"),
             "earliest_fill": got["fills"][0]["time"] / 1000 if got.get("fills") else None,
             "coins": [{"coin": c, "n": n} for c, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))]}

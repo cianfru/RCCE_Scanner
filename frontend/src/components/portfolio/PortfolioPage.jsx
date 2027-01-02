@@ -16,6 +16,7 @@ import { Skeleton } from "../Skeleton.jsx";
 import RadarSheet from "../radar/RadarSheet.jsx";
 import { computeTotals, positionsOf, modeKind, pricesByName } from "../../utils/portfolio/totals.js";
 import { buildRow, countChecks, sortRows, filterRows, quietNoStop, CHECK_KEYS, CTX_CHECKS, URL_KEYS } from "../../utils/portfolio/checks.js";
+import { WalletTradesByMarket } from "../TradesByMarket.jsx";
 import { classifyFills, roundTrips } from "../../utils/portfolio/fillTrips.js";
 import { readSlots, writeCurrent, buildSnapshot, sinceChanges, sinceSummary } from "../../utils/portfolio/since.js";
 import { spotNames, displayName, venueOf } from "../../utils/portfolio/displayNames.js";
@@ -427,6 +428,7 @@ export default function PortfolioPage({ api }) {
       <Performance portfolio={f.portfolio} period={period} onPeriod={k => setParam("period", k === "1m" ? null : k)} mode={mode} onMode={k => setParam("mode", k === "pnl" ? null : k)}
         fills={f.fills} funding={f.funding} fillsStart={historyStart} lastVisit={slots.base ? slots.base.t / 1000 : null} phone={phone} feePx={feePx}
         historyPartial={!(f.coverage.fills?.complete && f.coverage.funding?.complete)} />
+      <WalletTradesByMarket address={account} heading="h2" />
       <ActivityTabs tab={tab} onTab={k => setParam("tab", k === "orders" ? null : k)} orders={[...(f.orders || []), ...(f.ordersXyz || [])]} marks={marks} sides={sides}
         fills={f.fills} funding={f.funding} names={names} canCancel={canClose} onCancel={onCancelActivity} cancelling={cancelling} phone={phone}
         notice={noticeAt("activity")} fundingPartial={!f.coverage.funding?.complete} />

@@ -917,6 +917,9 @@ def update_opportunities(results_by_tf, scan_cache):
     scan_cache.opportunity_events = events
 
 
+_YIELD_EVERY = 8        # markets decided before the event loop gets a turn
+
+
 async def _synthesize_and_enrich(
     results: List[dict],
     tf: str,
@@ -976,7 +979,11 @@ async def _synthesize_and_enrich(
     other_tf = "1d" if tf == "4h" else "4h"
     other_rows = {r["symbol"]: r for r in scan_cache.results.get(other_tf, [])}
     from confluence import compute_confluence
-    for r in results:
+    for n, r in enumerate(results):
+        # Requests are answered between markets: in one go the whole list held every one of them for 1 s or more.
+        # A market's own decision below has no await, so it is never seen half made.
+        if n and n % _YIELD_EVERY == 0:
+            await asyncio.sleep(0)
         symbol = r.get("symbol", "")
         hl_data = hl_consensus.get(_normalize_coin(symbol)) if hl_consensus else None
         context = dict(

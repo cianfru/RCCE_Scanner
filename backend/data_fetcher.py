@@ -18,6 +18,7 @@ import json
 import logging
 import os
 import pickle
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -339,6 +340,7 @@ class OHLCVStore:
     """
 
     def __init__(self) -> None:
+        self._save_lock = threading.Lock()
         self._store: Dict[str, dict] = {}       # key: "SYMBOL|TF" → OHLCV dict
         self._history_targets: Dict[str, int] = {}
         self._updated_at: Dict[str, float] = {}  # key → monotonic time
@@ -556,41 +558,57 @@ class OHLCVStore:
         Use force=True to bypass debounce (e.g., on shutdown).
         """
         path = path or _OHLCV_CACHE_PATH
-        if not force and hasattr(self, "_last_save_ts"):
-            elapsed = time.monotonic() - self._last_save_ts
-            if elapsed < _SAVE_DEBOUNCE_SECS:
-                return False
+        if not self._save_due(force):
+            return False
+        return self._write(path, self._snapshot())
 
+    async def save_in_thread(self, path: Optional[Path] = None) -> bool:
+        """save_to_disk with the file written in a thread: about 50 MB onto a slow volume, which would hold
+        every request for as long as it takes. update() replaces arrays and never changes one in place, so
+        copies of the dicts are a fixed picture of the store."""
+        if not self._save_due(False):
+            return False
+        return await asyncio.to_thread(self._write, path or _OHLCV_CACHE_PATH, self._snapshot())
+
+    def _save_due(self, force: bool) -> bool:
+        """Whether to save now; a save that starts counts for the debounce, so two never start together."""
         if not self._store:
             return False
-
-        try:
-            # Atomic write: write to temp file then rename.
-            # Version 2: pickle numpy arrays directly (no .tolist() copy).
-            tmp_path = path.with_suffix(".pkl.tmp")
-            with open(tmp_path, "wb") as f:
-                pickle.dump({
-                    "version": 3,
-                    "history_targets": self._history_targets,
-                    "observed_at": {key: time.time() - (time.monotonic() - updated) for key, updated in self._updated_at.items()},
-                    "sources": self._sources,
-                    "refetch": sorted(self._refetch),
-                    "verified_at": self._verified_at,
-                    "store": self._store,
-                    "saved_at": time.time(),
-                }, f, protocol=pickle.HIGHEST_PROTOCOL)
-            tmp_path.rename(path)
-
-            self._last_save_ts = time.monotonic()
-            logger.info(
-                "OHLCVStore saved to disk: %d entries, %.1f KB",
-                len(self._store),
-                path.stat().st_size / 1024,
-            )
-            return True
-        except Exception:
-            logger.warning("OHLCVStore save failed", exc_info=True)
+        last = getattr(self, "_last_save_ts", None)
+        if not force and last is not None and time.monotonic() - last < _SAVE_DEBOUNCE_SECS:
             return False
+        self._last_save_ts = time.monotonic()
+        return True
+
+    def _snapshot(self) -> dict:
+        now, mono = time.time(), time.monotonic()
+        return {
+            "version": 3,
+            "history_targets": dict(self._history_targets),
+            "observed_at": {key: now - (mono - updated) for key, updated in self._updated_at.items()},
+            "sources": dict(self._sources),
+            "refetch": sorted(self._refetch),
+            "verified_at": dict(self._verified_at),
+            "store": {key: dict(fields) for key, fields in self._store.items()},
+            "saved_at": now,
+        }
+
+    def _write(self, path: Path, body: dict) -> bool:
+        # One write at a time: the save at shutdown waits for a running one, then writes the newer picture.
+        with self._save_lock:
+            try:
+                # Atomic write: write to temp file then rename.
+                tmp_path = path.with_suffix(".pkl.tmp")
+                with open(tmp_path, "wb") as f:
+                    pickle.dump(body, f, protocol=pickle.HIGHEST_PROTOCOL)
+                tmp_path.rename(path)
+                logger.info("OHLCVStore saved to disk: %d entries, %.1f KB",
+                            len(body["store"]), path.stat().st_size / 1024)
+                return True
+            except Exception:
+                self._last_save_ts = None      # a failed save is tried again at the next pass
+                logger.warning("OHLCVStore save failed", exc_info=True)
+                return False
 
     def load_from_disk(self, path: Optional[Path] = None) -> bool:
         """Load store from pickle file on disk. Returns True if loaded.
@@ -1555,7 +1573,7 @@ async def verify_store(consumer: str = VERIFY_CONSUMER, max_series: Optional[int
         _verify_status.update(running=False, last_pass_at=time.time())
     if checked:
         logger.info("OHLCVStore check against Hyperliquid: %d series read, %d changed", checked, changed)
-        _ohlcv_store.save_to_disk()
+        await _ohlcv_store.save_in_thread()
     return {"checked": checked, "changed": changed, "due": len(keys)}
 
 

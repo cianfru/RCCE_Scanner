@@ -230,8 +230,11 @@ STATE_MAPS = ("signal_first_seen_at", "signal_first_seen_label", "prev_regime_by
 
 def capture_state(state, symbol, timeframe):
     keys = (f"{symbol}:{timeframe}", (symbol, timeframe))
-    return {name: [[list(k) if isinstance(k, tuple) else k, copy.deepcopy(v)]
-                   for k, v in getattr(state, name, {}).items() if k in keys] for name in STATE_MAPS}
+    out = {}
+    for name in STATE_MAPS:
+        held = getattr(state, name, {})         # every market's entry: look this one's up, never walk them all
+        out[name] = [[list(k) if isinstance(k, tuple) else k, copy.deepcopy(held[k])] for k in keys if k in held]
+    return out
 
 
 def replay_recorded(snapshot):
