@@ -1308,10 +1308,9 @@ function PositioningBar({ group, setGroup, measure, setMeasure, series, bars, re
       <Tabs small label="Measure" items={POS_MEASURES} value={measure} onChange={setMeasure} />
       <HelpTip title="Long and short" width={420}>
         <p>The bars in the pane under the candles: wallets (or dollars) long above the line, short below it, one pair per candle from the reading at its close; the current candle shows the latest. Each wallet counts once.</p>
-        {recentOn && <p>The 24h strip under the chart: the last 24 hours, one pair per half hour (UTC) from the reading at its end, the newest on the right; dashed lines mark the 4-hour closes. Tap or point at a half hour to read it.</p>}
+        {recentOn && <p>The 24h strip under the chart: the last 24 hours, one pair per half hour (per hour for proven traders, UTC) from the reading at its end, the newest on the right; dashed lines mark the 4-hour closes. Tap or point at a bar to read it.</p>}
         <p>{defs.profitable}</p>
-        <p>{defs.winners} {defs.losers} {defs.whales}</p>
-        <p>{defs.windows} {defs.sweep}</p>
+        <p>{defs.proven}</p>
         <p>{defs.netting}</p>
         <p>Dots on Profitable traders: the list was rebuilt with {REBUILD_DOT_MIN} or more wallets joining or leaving, its rules changed, or the counting changed. A step there is the list changing, not trading.</p>
       </HelpTip>

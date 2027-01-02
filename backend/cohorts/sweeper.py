@@ -1,19 +1,20 @@
-"""Cohort sweep: whales and proven traders on an adaptive cadence, everyone else once a day,
+"""Cohort sweep: reads HyperLens's roster through the day and about 6,000 other wallets once a day,
 within a fixed share of Hyperliquid's per-IP weight budget (1,200/min, shared with the
 scanner's candles and HyperLens).
 
 - Every TICK_S (5 min) the wallets whose next reading is due are read.
-- Focus set (assign.in_focus): $100K+ perp equity, or $100K+ all-time PnL with $10K+
-  perp equity (~2,800 wallets). Read on the adaptive cadence (hl_cadence): 10 min after a
-  position change, backing off to 15, 30, 45 and 60 min while nothing changes, 2 h while
-  flat. (Until roster version 2 every focus wallet was read every sweep, ~30 min.)
-- Every other $10K+ leaderboard wallet: one check a day (jittered 18-30h) to see
-  whether it has joined the focus set. Largest accounts are checked first.
-- HyperLens's roster is pinned: read on the same cadence whatever its size (elite wallets
-  at least every 15 min), and each response also feeds HyperLens (ingest_state /
-  after_ingest), which then reads only followed wallets itself (every 5 min).
-- The cohort snapshot (all-market rows) is written every SNAPSHOT_EVERY_S (30 min) from each
-  wallet's latest reading up to STATE_MAX_AGE_S old; per-symbol rows once per 4h candle.
+- HyperLens's roster is pinned: read on the adaptive cadence (hl_cadence: 10 min after a position
+  change, backing off to 60 min while nothing changes, 2 h while flat; elite wallets at least every
+  15 min). Each response also feeds HyperLens (ingest_state / after_ingest), which then reads only
+  followed wallets itself (every 5 min).
+- Once a day, every wallet that could join that roster (its $5K perp-equity rule needs the reading)
+  or the Market page's record of smart money and whales (assign.can_be_on_record). Those on the
+  record are read in the 75 minutes before 00:00 UTC, so the day's row is close to the close; the
+  others at any hour (jittered 18-30h).
+- The record's snapshot is written once a day, at the first tick after 00:00 UTC, from each
+  wallet's latest reading up to STATE_MAX_AGE_S old.
+- Until January 2027 about 2,300 large wallets were read on the adaptive cadence and every $10K+
+  wallet daily, for the Cohorts tab and three groups on coin charts (about 62 reads a minute, now 16).
 
 - Token bucket at COHORTS_WEIGHT_PER_MIN (default 400); halves for 5 min on a 429. Each read
   also waits for the process's shared Hyperliquid budget (hl_calls): the pinned roster as
@@ -40,30 +41,26 @@ from typing import Callable, List, Optional
 import aiohttp
 
 import hl_cadence
-from cohorts.assign import Position, WalletState, aggregate, coin_groups, in_focus, zscore
+from cohorts.assign import Position, aggregate, can_be_on_record, on_record
 from cohorts.source import ApiSource, RateLimited
 from cohorts.store import PIN_ELITE, Store
 
 logger = logging.getLogger(__name__)
 
-MIN_EQUITY_FLOOR = 10_000          # discovery floor on leaderboard account value
-CHECK_EVERY_S = 24 * 3600          # wallets outside the focus set
+CHECK_EVERY_S = 24 * 3600          # wallets on neither the roster nor the record
 CHECK_JITTER_S = 6 * 3600
 TICK_S = hl_cadence.TICK_S          # how often due wallets are looked for
-SNAPSHOT_EVERY_S = 30 * 60          # cohort snapshot cadence
+DAY_S = 86_400
+RECORD_BEFORE_S = 75 * 60           # the record's wallets are read from this long before 00:00 UTC ...
+RECORD_SPREAD_S = 70 * 60           # ... over this long
 QUIET_AFTER_CLOSE_S = 20 * 60
 STATE_MAX_AGE_S = hl_cadence.MAX_READING_AGE_S   # the slowest tier plus a tick and the quiet window
 BATCH = 200
 WORKERS = 4
-Z_WINDOW_S = 30 * 86400
-Z_MIN_SPAN_S = 3 * 86400
 
 
 def enabled() -> bool:
     return os.environ.get("COHORTS_ENABLED", "1") not in ("0", "false", "no")
-
-
-_profitable_unread = object()          # record_recent's default: read HyperLens's book itself
 
 
 class TokenBucket:
@@ -109,12 +106,16 @@ def quiet_until(now: float) -> Optional[float]:
 
 def schedule(equity: float, all_time_pnl: Optional[float], now: float, rng: Optional[Callable[[], float]] = None,
              pinned: int = 0, streak: int = hl_cadence.SETTLED_STREAK, flat: bool = False):
-    """(in focus, next_poll_at) after a poll. Focus and pinned wallets: the adaptive cadence
-    (``streak``: readings in a row without a change, after this one); others about daily."""
+    """(on the record, next_poll_at) after a poll. Pinned wallets: the adaptive cadence (``streak``:
+    readings in a row without a change, after this one); others daily, those on the record just
+    before 00:00 UTC."""
     rng = rng or random.random
-    focus = in_focus(equity, all_time_pnl)
-    if focus or pinned:
-        return focus, hl_cadence.next_at(now, streak, flat, elite=pinned == PIN_ELITE, rng=rng)
+    record = on_record(equity, all_time_pnl)
+    if pinned:
+        return record, hl_cadence.next_at(now, streak, flat, elite=pinned == PIN_ELITE, rng=rng)
+    if record:
+        start = (now // DAY_S + 1) * DAY_S - RECORD_BEFORE_S
+        return True, (start if now < start else start + DAY_S) + rng() * RECORD_SPREAD_S
     return False, now + CHECK_EVERY_S + (2 * rng() - 1) * CHECK_JITTER_S
 
 
@@ -143,7 +144,6 @@ class Sweeper:
         self.on_flush = on_flush        # after each saved batch (HyperLens recomputes its consensus)
         self.clock, self.sleep, self.respect_quiet = clock, sleep, respect_quiet
         self.last: dict = {}
-        self._states = None             # (when, states) loaded by this tick's snapshot, reused once
         # The store's file is on a slow disk (a batch of 200 readings took 2-3 s), so its reads and
         # writes run here, one at a time and in order, never on the event loop.
         self._io = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="cohorts")
@@ -234,73 +234,33 @@ class Sweeper:
         await flush()
         now = self.clock()
         last = await self._off(self.store.latest_ts)
-        rows = await self._off(self.aggregate, now) if last is None or now - last >= SNAPSHOT_EVERY_S - TICK_S / 2 else []
+        rows = await self._off(self.aggregate, now) if last is None or last // DAY_S != now // DAY_S else []
         if await self._off(self.recent_due, now):
             await self._off(self.record_recent, now, _profitable_now())      # HyperLens's book is read on the loop
-        self._states = None             # never kept past this tick
         await self._off(self.store.close_run, run_id, now)
         self.last = {"run_id": run_id, "resumed": resumed, "wallets_due": len(todo), "rows": len(rows),
                      "duration_s": round(now - t0, 1)}
         return self.last
 
     def aggregate(self, now: float) -> List[dict]:
-        states = self.store.load_states(now, STATE_MAX_AGE_S)
-        self._states = (now, states)
-        rows = aggregate(states, now)
-        self.record_coin_groups(states, now)
-        # All-market rows every sweep; per-symbol rows once per 4h candle (keeps the file ~1 MB/day).
-        from scan_schedule import BAR_SECONDS
-        last_sym = self.store.latest_symbol_ts()
-        if last_sym is not None and last_sym // BAR_SECONDS == now // BAR_SECONDS:
-            rows = [r for r in rows if r["symbol"] is None]
-        hist = self.store.bias_history(now - Z_WINDOW_S)
-        for r in rows:
-            h = hist.get((r["dimension"], r["cohort"], r["symbol"]), [])
-            span_ok = h and now - min(t for t, _ in h) >= Z_MIN_SPAN_S
-            r["bias_z"] = zscore([b for _, b in h], r["bias"], min_points=1) if span_ok else None
+        from wallet_history import COINS
+        rows = aggregate(self.store.load_states(now, STATE_MAX_AGE_S), now, COINS)
         for r in rows:
             r["roster_version"] = hl_cadence.ROSTER_VERSION     # marks the switch to the adaptive cadence
-        ts = int(now)
-        self.store.write_snapshot(ts, rows)
+        self.store.write_snapshot(int(now), rows)
         return rows
-
-    def record_coin_groups(self, states, now: float) -> None:
-        """The coin page's per-coin groups: kept in memory at every snapshot (the latest point),
-        stored once per 4h candle for every coin held."""
-        global _live_coin_groups
-        from scan_schedule import BAR_SECONDS
-        try:
-            groups = coin_groups(states)
-            _live_coin_groups = (int(now), groups)
-            last = self.store.latest_coin_ts()
-            if last is None:
-                n = self.store.backfill_coin_groups()
-                if n:
-                    logger.info("Cohorts: per-coin record filled with %d rows from cohort snapshots", n)
-            elif last // BAR_SECONDS == now // BAR_SECONDS:
-                return                    # this candle is recorded
-            self.store.write_coin_groups(int(now), groups)
-        except Exception:
-            logger.exception("Cohorts: per-coin record failed")
 
     def recent_due(self, now: float) -> bool:
         from cohorts.store import RECENT_SLOT_S
         last = self.store.latest_recent_ts()
         return last is None or last // RECENT_SLOT_S != now // RECENT_SLOT_S
 
-    def record_recent(self, now: float, profitable=_profitable_unread) -> None:
-        """Once per 30-minute slot: every coin's groups and profitable traders (the coin page's
-        last-24-hours strip). Profitable traders come from HyperLens's book, which these same
-        readings feed; left out (NULL) while its readings are stale."""
-        cached, self._states = self._states, None       # never kept past this tick
+    def record_recent(self, now: float, profitable: Optional[dict]) -> None:
+        """Once per 30-minute slot: profitable traders per coin (the coin page's last-24-hours strip), from
+        HyperLens's book, which these same readings feed; None (a gap) while its readings are stale."""
         try:
-            if not self.recent_due(now):
-                return
-            states = cached[1] if cached and now - cached[0] < 60 else self.store.load_states(now, STATE_MAX_AGE_S)
-            groups = coin_groups(states)
-            global _live_coin_groups
-            _live_coin_groups = (int(now), groups)
-            self.store.write_recent(int(now), groups, _profitable_now() if profitable is _profitable_unread else profitable)
+            if self.recent_due(now):
+                self.store.write_recent(int(now), profitable)
         except Exception:
             logger.exception("Cohorts: 30-minute record failed")
 
@@ -312,7 +272,7 @@ class Sweeper:
             t0 = self.clock()
             try:
                 info = await self.run_once()
-                # One line per cohort snapshot (30 min), not per 5-min tick.
+                # One line per snapshot (daily), not per 5-min tick.
                 (logger.info if info.get("rows") else logger.debug)("Cohorts: sweep %s", info)
             except Exception:
                 logger.exception("Cohorts: sweep failed")
@@ -322,13 +282,6 @@ class Sweeper:
 # --- wiring -------------------------------------------------------------------------
 
 _store: Optional[Store] = None
-_live_coin_groups: Optional[tuple] = None      # (ts, assign.coin_groups output) from the latest snapshot
-
-
-def live_coin_groups() -> Optional[tuple]:
-    return _live_coin_groups
-
-
 def _profitable_now() -> Optional[dict]:
     """Profitable traders per coin from HyperLens's current book, or None when its readings are
     stale or it holds none (HyperLens off, or the roster not built yet)."""
@@ -355,13 +308,40 @@ def pin_roster(addresses, elite=()) -> int:
     return store().set_pinned(addresses, elite) if enabled() else 0
 
 
-def registry_from_leaderboard(wallets, now: Optional[float] = None) -> int:
+def registry_from_leaderboard(wallets, candidates=(), now: Optional[float] = None) -> int:
     """Called by HyperLens after its daily leaderboard download (one download serves both).
-    wallets: HyperLens TrackedWallet list (market makers already removed)."""
+    wallets: HyperLens TrackedWallet list (market makers already removed). candidates: addresses that could join
+    its roster; they are read once a day whatever their size."""
     if not enabled():
         return 0
-    rows = [(w.address, w.account_value, w.all_time_pnl) for w in wallets if w.account_value >= MIN_EQUITY_FLOOR]
+    keep = set(candidates)
+    rows = [(w.address, w.account_value, w.all_time_pnl) for w in wallets
+            if w.address in keep or can_be_on_record(w.account_value, w.all_time_pnl)]
     return store().update_registry(rows, time.time() if now is None else now)
+
+
+async def confirm_equities(addresses, now: Optional[float] = None) -> dict:
+    """{address: perp equity} read now, for those of ``addresses`` the daily reading does not settle
+    (Store.to_confirm). A wallet that could not be read is left out."""
+    now = time.time() if now is None else now
+    todo = await asyncio.to_thread(store().to_confirm, list(addresses), now - STATE_MAX_AGE_S)
+    out: dict = {}
+    if not todo:
+        return out
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=20)) as session:
+        source = ApiSource(session)
+
+        async def worker():
+            while todo:
+                a = todo.pop()
+                try:
+                    raw = await source.fetch_as(a, "positions")
+                except RateLimited:
+                    continue
+                if raw is not None:
+                    out[a] = raw[0]
+        await asyncio.gather(*(worker() for _ in range(WORKERS)))
+    return out
 
 
 async def run_forever() -> None:
@@ -399,7 +379,7 @@ async def _dry_run(n: int, per_min: float, seed: int, leaderboard: Optional[str]
         w = {x[0]: x[1] for x in e.get("windowPerformances", [])}
         av = float(e.get("accountValue") or 0)
         vlm = float((w.get("month") or {}).get("vlm", 0) or 0)
-        if av >= MIN_EQUITY_FLOOR and not (av > 0 and vlm / av > 100):
+        if av >= 10_000 and not (av > 0 and vlm / av > 100):
             rows.append((e["ethAddress"].lower(), av, float((w.get("allTime") or {}).get("pnl", 0) or 0)))
     lb_s = time.time() - t0
     del raw
@@ -426,7 +406,7 @@ async def _dry_run(n: int, per_min: float, seed: int, leaderboard: Optional[str]
             print(f"{'':<8}{r['cohort']:<16}{r['wallets']:>8}{(r['positioned_pct'] or 0):>7.0f}"
                   f"{r['long_usd'] / 1e6:>9.2f}{r['short_usd'] / 1e6:>9.2f}{(r['bias'] if r['bias'] is not None else float('nan')):>7.2f}"
                   f"{(r['lev_median'] or 0):>6.1f}")
-    print(f"\nfocus set: {st.focus_size()} of {len(sample)} sampled wallets")
+    print(f"\non the record: {st.focus_size()} of {len(sample)} sampled wallets")
 
 
 def main(argv=None):

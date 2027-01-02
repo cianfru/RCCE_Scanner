@@ -909,45 +909,9 @@ i.race-btc{background:var(--t-text1);height:2px;}
 }
 
 /* HyperLens Cohorts view */
-.coh{display:flex;flex-direction:column;gap:12px;padding:16px;}   /* same inset as Positioning and Following */
 .coh-intro,.coh-muted{margin:0;font-size:12px;line-height:1.55;color:var(--t-text3);}
 .coh-intro{font-size:13px;color:var(--t-text2);}
 .coh-controls{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;}
-.coh-market{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--t-text3);}
-.coh-market select{background:transparent;color:var(--t-text1);border:1px solid var(--t-border);border-radius:6px;padding:6px 8px;font:500 12px var(--font-geist-sans),sans-serif;}
-.coh-market select option{background:var(--t-bg);color:var(--t-text1);}
-.coh-table{width:100%;border-collapse:collapse;font:500 12px var(--font-geist-mono),monospace;}
-.coh-caption{caption-side:top;text-align:left;padding:0 0 6px;font:500 12px var(--font-geist-sans),sans-serif;color:var(--t-text3);}
-.coh-table th,.coh-table td{padding:7px 8px;text-align:right;border-bottom:1px solid var(--t-border);white-space:nowrap;color:var(--t-text2);}
-.coh-table thead th{font:500 12px var(--font-geist-sans),sans-serif;color:var(--t-text3);}
-.coh-table th:first-child{text-align:left;padding-left:0;font:500 13px var(--font-geist-sans),sans-serif;color:var(--t-text1);}
-.coh-table thead th:first-child{font-size:12px;color:var(--t-text3);}
-.coh-bar{position:relative;display:inline-block;width:64px;height:6px;margin-right:8px;vertical-align:middle;background:var(--t-overlay04,rgba(255,255,255,.05));border-radius:3px;}
-.coh-bar::after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--t-text4);}
-.coh-bar i{position:absolute;top:0;bottom:0;border-radius:3px;}
-.coh-chart-head{display:flex;align-items:center;gap:8px;margin-top:12px;min-width:0;}
-.coh-chart-head h3{margin:0;font:600 15px var(--font-geist-sans),sans-serif;color:var(--t-text1);}
-.coh-chart-ctl{margin-left:auto;}
-.coh-chart{width:100%;min-width:0;}
-.coh-plot{width:100%;}
-.coh-plot svg{display:block;touch-action:pan-y;cursor:crosshair;}
-.coh-grid{stroke:var(--t-overlay08,rgba(255,255,255,.08));stroke-width:1;}
-.coh-vgrid{stroke:var(--t-overlay04,rgba(255,255,255,.04));stroke-width:1;}
-.coh-zero{stroke:var(--t-text4);stroke-width:1;stroke-dasharray:4 4;opacity:.7;}
-.coh-tick{font:500 11px var(--font-geist-mono),monospace;fill:var(--t-text3);}
-.coh-cursor{stroke:var(--t-text3);stroke-width:1;}
-.coh-mark{stroke:var(--t-bg);stroke-width:2;}
-.coh-readout{display:flex;flex-direction:column;gap:6px;margin:6px 0 8px;}
-.coh-at{font:500 12px var(--font-geist-mono),monospace;color:var(--t-text3);}
-.coh-legend{display:flex;flex-wrap:wrap;gap:2px 22px;margin:0;padding:0;list-style:none;}
-.coh-legend button{display:flex;align-items:center;gap:7px;min-height:26px;padding:2px 0;border:0;background:none;color:var(--t-text2);font:500 12px var(--font-geist-sans),sans-serif;text-align:left;cursor:pointer;transition:opacity .15s;}
-.coh-legend button[data-dim]{opacity:.45;}
-.coh-legend button[aria-pressed="true"] .coh-lg-name{color:var(--t-text1);text-decoration:underline;text-underline-offset:3px;}
-.coh-legend i{flex:0 0 12px;height:3px;border-radius:2px;}
-.coh-lg-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.coh-legend b{min-width:4ch;font:600 12px var(--font-geist-mono),monospace;color:var(--t-text1);font-variant-numeric:tabular-nums;}
-.coh-empty{margin:0;padding:24px 0;font-size:13px;color:var(--t-text3);}
-@media(max-width:767px){.coh{padding:12px 16px;} .coh-wide{display:none;} .coh-bar{width:48px;} .coh-legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;} .coh-legend button{width:100%;gap:6px;} .coh-lg-name{flex:1 1 auto;} .coh-legend i{flex-basis:10px;}}   /* phones: group, positioned, lean */
 /* Dark is the default theme: the band edge and the below-band shading need more weight there to read. */
 .mh-bandfill{fill:var(--t-accent);opacity:.14;}
 .mh-bandline{fill:none;stroke:var(--t-accent);stroke-width:1.5;opacity:.9;}

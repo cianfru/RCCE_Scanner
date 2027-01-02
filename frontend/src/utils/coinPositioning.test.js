@@ -15,8 +15,8 @@ test("points pick the measure and keep gaps", () => {
 
 test("a stored reading belongs to the candle that closed; the sweep's lands minutes later", () => {
   assert.equal(closeOf(c0 + H4, "profitable"), c0 + H4);             // stored at the close
-  assert.equal(closeOf(c0 + H4 + 21 * 60, "winners"), c0 + H4);      // first snapshot after it
-  assert.equal(closeOf(c0 + H4 + 50 * 60, "whales"), c0 + H4);       // a late one still describes that close
+  assert.equal(closeOf(c0 + H4 + 21 * 60, "proven"), c0 + H4);      // first snapshot after it
+  assert.equal(closeOf(c0 + H4 + 50 * 60, "proven"), c0 + H4);       // a late one still describes that close
   assert.equal(candleEndingAt(c0 + H4, H4), c0);
   assert.equal(candleEndingAt(c0 + 12 * 3600, D), c0 - 12 * 3600);  // daily: the midnight close ends that day
   assert.equal(candleEndingAt(c0 + 8 * 3600, D), c0 - 12 * 3600);   // a 20:00 close is inside the same day
@@ -28,9 +28,9 @@ test("one bar pair per candle; the live reading goes to the current candle, neve
   assert.deepEqual(candleBars(prof, "n", H4, times, "profitable").map(b => [b.time, b.long, b.live]),
     [[c0 - H4, 5, false], [c0, 6, false], [c0 + H4, 7, true]]);  // 10 min after the close: its own candle
   const sweep = { t: [c0 + 1260, c0 + H4 + 1500, c0 + H4 + 1800 * 2], ln: [3, null, 4], sn: [1, null, 2], live: true };
-  assert.deepEqual(candleBars(sweep, "n", H4, times, "winners").map(b => [b.time, b.long]),
+  assert.deepEqual(candleBars(sweep, "n", H4, times, "proven").map(b => [b.time, b.long]),
     [[c0 - H4, 3], [c0 + H4, 4]]);                              // c0: its reading is a gap
-  assert.deepEqual(candleBars({ t: [c0 + 9 * H4], ln: [1], sn: [1] }, "n", H4, times, "winners"), []);  // no candle
+  assert.deepEqual(candleBars({ t: [c0 + 9 * H4], ln: [1], sn: [1] }, "n", H4, times, "proven"), []);  // no candle
 });
 
 test("rebuilds per candle, joined summed, the rules change kept", () => {
@@ -57,6 +57,14 @@ test("the last 24 hours in 30-minute slots: a row fills the slot that ended befo
   assert.equal(next[3].at, c0 + 4 * S + 80);
 });
 
+test("proven traders are read once an hour: 24 slots fill the day", () => {
+  const S = 3600, t = Array.from({ length: 24 }, (_, i) => c0 + (i + 1) * S + 1200);
+  const g = { t: [...t, t[23]], ln: [...t.map((_, i) => i), 23], sn: t.map(() => 1).concat(1), live: true };
+  const bars = slotBars(g, "n", S, t[23], 24);
+  assert.ok(bars.every(b => b.long != null));
+  assert.equal(bars[23].live, true);
+});
+
 test("latest, recorded and counts", () => {
   const p = points({ t: [1, 2], ln: [3, null], sn: [1, null] }, "n");
   assert.equal(latest(p).t, 1);
@@ -76,6 +84,7 @@ test("definitions: live counts, the overlap, and no forecast words", () => {
   assert.doesNotMatch(zero.profitable, /on the list now/);
   assert.match(zero.large, /^Large accounts: about 60 /);
   assert.doesNotMatch(zero.tracked, /\d/);
-  const words = /\b(will|expect\w*|likely|predict\w*|forecast\w*|probab\w*|odds|target\w*|proven|money printer|smart money|larsson)\b/i;
+  assert.match(d.proven, /\$500K and up that have made \$1M or more/);
+  const words = /\b(will|expect\w*|likely|predict\w*|forecast\w*|probab\w*|odds|target\w*|money printer|smart money|larsson)\b/i;
   for (const s of [...Object.values(d), ...COIN_GROUPS.flatMap(x => [x.name, x.sub])]) assert.doesNotMatch(s, words, s);
 });

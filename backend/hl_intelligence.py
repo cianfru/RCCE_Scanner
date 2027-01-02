@@ -486,6 +486,19 @@ def _perp_ok(w: TrackedWallet, perp_equity: Optional[Dict[str, float]]) -> bool:
     return eq is None or eq >= _MIN_PERP_EQUITY
 
 
+def _mp_candidate(w: TrackedWallet) -> bool:
+    return (w.roi is not None
+            and w.roi >= _MP_MIN_ROI_PCT
+            and w.account_value >= _MP_MIN_ACCOUNT_VALUE
+            and w.pnl >= _MP_MIN_PNL
+            and w.all_time_pnl >= w.pnl)
+
+
+def roster_candidates(all_wallets: List[TrackedWallet]) -> List[TrackedWallet]:
+    """The wallets build_cohorts looks at: it gives the same lists from these as from all of them."""
+    return [w for w in all_wallets if w.account_value >= _SM_MIN_ACCOUNT_VALUE or _mp_candidate(w)]
+
+
 def build_cohorts(all_wallets: List[TrackedWallet], perp_equity: Optional[Dict[str, float]] = None,
                   mp_target: Optional[int] = None, sm_target: Optional[int] = None):
     """The roster rules (see the config block above). ``all_wallets``: the parsed leaderboard with
@@ -496,12 +509,7 @@ def build_cohorts(all_wallets: List[TrackedWallet], perp_equity: Optional[Dict[s
     sm_target = SM_TARGET if sm_target is None else sm_target
     mp_candidates = [
         w for w in all_wallets
-        if (w.roi is not None
-            and w.roi >= _MP_MIN_ROI_PCT
-            and w.account_value >= _MP_MIN_ACCOUNT_VALUE
-            and w.pnl >= _MP_MIN_PNL
-            and w.all_time_pnl >= w.pnl
-            and _perp_ok(w, perp_equity))
+        if _mp_candidate(w) and _perp_ok(w, perp_equity)
     ]
     mp_candidates.sort(key=lambda w: w.roi, reverse=True)
     money_printers = mp_candidates[:mp_target]
@@ -518,8 +526,8 @@ def build_cohorts(all_wallets: List[TrackedWallet], perp_equity: Optional[Dict[s
 
 
 def _known_perp_equity() -> Dict[str, float]:
-    """Perp equity per wallet: the larger of the cohort sweep's latest reading (every leaderboard
-    wallet of $10K+ is read at least daily) and the highest HyperLens reading of the last
+    """Perp equity per wallet: the larger of the cohort sweep's latest reading (every
+    roster candidate is read at least daily) and the highest HyperLens reading of the last
     _PERP_EQUITY_LOOKBACK_S (so a tracked trader who sold everything and moved the cash to spot
     for a few days is not dropped). Empty when neither source has data yet."""
     now = time.time()
@@ -549,9 +557,6 @@ async def refresh_leaderboard() -> int:
 
     Returns the number of wallets in the merged roster.
     """
-    global _roster, _roster_money_printers, _roster_smart_money
-    global _wallet_cohorts, _roster_updated_at
-
     logger.info("HyperLens: refreshing leaderboard roster (cohort mode)...")
 
     timeout = aiohttp.ClientTimeout(total=45)  # Large response
@@ -578,10 +583,13 @@ async def refresh_leaderboard() -> int:
     # free it before the awaits below instead of holding it to the end of the function.
     del raw, rows
 
+    candidates = roster_candidates(all_wallets)
+    parsed = len(all_wallets)
+
     # Wallet cohorts reuse this download (one 40MB leaderboard fetch a day serves both).
     try:
         from cohorts.sweeper import registry_from_leaderboard
-        n = await asyncio.to_thread(registry_from_leaderboard, all_wallets)
+        n = await asyncio.to_thread(registry_from_leaderboard, all_wallets, [w.address for w in candidates])
         if n:
             logger.info("Cohorts: registry refreshed with %d wallets", n)
     except Exception as exc:
@@ -590,8 +598,51 @@ async def refresh_leaderboard() -> int:
     import proven_service
     proven_service.note_leaderboard(all_wallets)      # the candidates for its next monthly review
 
+    del all_wallets                                   # only the candidates are needed from here
     perp_equity = await asyncio.to_thread(_known_perp_equity)
-    _roster_money_printers, _roster_smart_money, elite_addresses = build_cohorts(all_wallets, perp_equity)
+    elite_addresses = await _install_roster(candidates, perp_equity)
+    if await _confirm_roster(candidates, perp_equity):
+        elite_addresses = await _install_roster(candidates, perp_equity)
+
+    logger.info(
+        "HyperLens: cohort roster built — %d total (%d money_printers, %d smart_money, "
+        "%d elite) from %d parsed (%d raw rows).",
+        len(_roster), len(_roster_money_printers), len(_roster_smart_money), len(elite_addresses), parsed, raw_rows)
+    return len(_roster)
+
+
+async def _confirm_roster(candidates: List[TrackedWallet], perp_equity: Dict[str, float]) -> bool:
+    """Large accounts outside the roster are read once a day, so one may look funded hours after its
+    perp account was emptied. Those the lists rest on are read again and ``perp_equity`` is updated, until
+    nothing is left to check. True when that changes the lists."""
+    try:
+        from cohorts.sweeper import confirm_equities, enabled
+        if not enabled() or not perp_equity:          # no readings yet: nothing to compare with
+            return False
+        first = build_cohorts(candidates, perp_equity)
+        lists, seen = first, set()
+        for _ in range(5):
+            top = sorted((w for w in candidates if w.account_value >= _SM_MIN_ACCOUNT_VALUE and _perp_ok(w, perp_equity)),
+                         key=lambda w: w.account_value, reverse=True)[:ELITE_KEEP_RANK]
+            ask = {w.address for group in (lists[0], lists[1], top) for w in group} - seen
+            seen |= ask
+            read = await confirm_equities(ask) if ask else {}
+            if not read:
+                break
+            held = await asyncio.to_thread(_db_max_account_values, time.time() - _PERP_EQUITY_LOOKBACK_S)
+            perp_equity.update({a: max(eq, held.get(a, eq)) for a, eq in read.items()})      # as _known_perp_equity
+            lists = build_cohorts(candidates, perp_equity)
+        key = lambda x: ([w.address for w in x[0]], [w.address for w in x[1]], x[2])
+        return key(lists) != key(first)
+    except Exception as exc:
+        logger.warning("HyperLens: roster equity check failed: %s", exc)
+        return False
+
+
+async def _install_roster(candidates: List[TrackedWallet], perp_equity: Dict[str, float]) -> Set[str]:
+    """Build the two lists and make them the roster. Returns the elite addresses."""
+    global _roster, _roster_money_printers, _roster_smart_money, _roster_updated_at
+    _roster_money_printers, _roster_smart_money, elite_addresses = build_cohorts(candidates, perp_equity)
     mp_addresses = {w.address for w in _roster_money_printers}
     sm_addresses = {w.address for w in _roster_smart_money}
 
@@ -641,18 +692,9 @@ async def refresh_leaderboard() -> int:
         _position_first_seen.pop(a, None)
         _wallet_orders.pop(a, None)
 
-    logger.info(
-        "HyperLens: cohort roster built — %d total (%d money_printers, %d smart_money, "
-        "%d elite) from %d parsed (%d raw rows). Pruned %d ghost wallets.",
-        len(_roster),
-        len(_roster_money_printers),
-        len(_roster_smart_money),
-        len(elite_addresses),
-        len(all_wallets),
-        raw_rows,
-        len(ghost_addrs),
-    )
-    return len(_roster)
+    if ghost_addrs:
+        logger.info("HyperLens: %d wallets left the roster", len(ghost_addrs))
+    return elite_addresses
 
 
 # ---------------------------------------------------------------------------

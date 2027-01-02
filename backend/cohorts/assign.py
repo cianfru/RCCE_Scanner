@@ -4,10 +4,8 @@ Equity cohorts use *perp* equity from clearinghouseState (the leaderboard's acco
 value includes spot, vaults and staking: for 37 of 40 sampled wallets it differed by
 more than 10%). PnL cohorts use the leaderboard's all-time PnL.
 
-Who is followed (the focus set, see in_focus): whales with $100K+ perp equity, and
-proven traders with $100K+ all-time PnL and $10K+ perp equity. Smaller accounts are not
-tracked: most leaderboard "shrimps" keep their money outside perps, and the real retail
-crowd is better read from funding, open interest and long/short ratios.
+Who is counted (see on_record): smart money, $100K+ all-time PnL with $10K+ perp equity, and
+whales, $1M+ perp equity. They are the Market page's daily record (wallet_history.py).
 """
 from __future__ import annotations
 
@@ -28,9 +26,8 @@ PNL_COHORTS = (
 WHALE_EQUITY = 100e3
 PROVEN_PNL = 100e3
 PROVEN_MIN_EQUITY = 10e3
-EQUITY_SHOWN = {"Small Whale", "Whale", "Tidal Whale", "Leviathan"}   # the equity view is whales only
-POPULATION = ("Hyperliquid leaderboard wallets with $100K+ perp equity, plus wallets up $100K+ "
-              "all time with $10K+ perp equity. Market makers excluded.")
+RECORD = {("equity", "Tidal Whale"), ("equity", "Leviathan"), ("pnl", "Smart Money"), ("pnl", "Money Printer")}
+RECORD_MIN_EQUITY = 1e6       # the two equity cohorts above start here
 YOUNG_S = 24 * 3600
 MAX_POSITIONS = 25            # more concurrent positions than this: market maker / vault, excluded
 
@@ -44,7 +41,20 @@ def _pick(table, value: Optional[float]) -> Optional[str]:
     return table[0][0] if value < table[0][1] else None
 
 
+def on_record(perp_equity: float, all_time_pnl: Optional[float]) -> bool:
+    """Smart money or a whale: counted in the daily record."""
+    return perp_equity >= RECORD_MIN_EQUITY or (
+        all_time_pnl is not None and all_time_pnl >= PROVEN_PNL and perp_equity >= PROVEN_MIN_EQUITY)
+
+
+def can_be_on_record(account_value: float, all_time_pnl: Optional[float]) -> bool:
+    """From the leaderboard alone: perp equity is part of its account value."""
+    return on_record(account_value, all_time_pnl)
+
+
 def in_focus(perp_equity: float, all_time_pnl: Optional[float]) -> bool:
+    """A large perp account or a proven trader: one whose equity is checked again before it joins
+    HyperLens's list on a reading that is hours old (sweeper.confirm_equities)."""
     return perp_equity >= WHALE_EQUITY or (
         all_time_pnl is not None and all_time_pnl >= PROVEN_PNL and perp_equity >= PROVEN_MIN_EQUITY)
 
@@ -103,11 +113,11 @@ class _Acc:
         }
 
 
-def aggregate(states: Iterable[WalletState], now: float, top_symbols: int = 40) -> List[dict]:
-    """Rows for one snapshot: per dimension (equity, pnl) and cohort, all markets (symbol None)
-    plus the top_symbols markets by total notional. Market makers are excluded."""
+def aggregate(states: Iterable[WalletState], now: float, symbols: Iterable[str] = ()) -> List[dict]:
+    """Rows for one snapshot: per dimension (equity, pnl) and cohort in RECORD, all markets
+    (symbol None) plus each of ``symbols``. Market makers are excluded."""
     acc: Dict[tuple, _Acc] = {}
-    sym_notional: Dict[str, float] = {}
+    keep = set(symbols)
 
     def get(key):
         a = acc.get(key)
@@ -119,15 +129,13 @@ def aggregate(states: Iterable[WalletState], now: float, top_symbols: int = 40) 
         if len(w.positions) > MAX_POSITIONS:
             continue
         eq = equity_cohort(w.equity)
-        cohorts = [("equity", eq if eq in EQUITY_SHOWN else None), ("pnl", pnl_cohort(w.all_time_pnl))]
+        cohorts = [k for k in (("equity", eq), ("pnl", pnl_cohort(w.all_time_pnl))) if k in RECORD]
         by_sym: Dict[str, List[Position]] = {}
         for p in w.positions:
-            by_sym.setdefault(p.coin, []).append(p)
-            sym_notional[p.coin] = sym_notional.get(p.coin, 0.0) + p.usd
+            if p.coin in keep:
+                by_sym.setdefault(p.coin, []).append(p)
         notional = sum(p.usd for p in w.positions)
         for dim, cohort in cohorts:
-            if cohort is None:
-                continue
             a = get((dim, cohort, None))
             a.wallets += 1
             if w.positions:
@@ -166,100 +174,6 @@ def aggregate(states: Iterable[WalletState], now: float, top_symbols: int = 40) 
                         s.short_usd += p.usd
                         s.young_short += p.usd if young else 0.0
 
-    keep = {c for c, _ in sorted(sym_notional.items(), key=lambda kv: -kv[1])[:top_symbols]}
-    rows = []
-    for (dim, cohort, sym), a in acc.items():
-        if sym is not None and sym not in keep:
-            continue
-        rows.append({"dimension": dim, "cohort": cohort, "symbol": sym, **a.row()})
-    return rows
+    return [{"dimension": dim, "cohort": cohort, "symbol": sym, **a.row()} for (dim, cohort, sym), a in acc.items()]
 
 
-def zscore(history: List[float], value: Optional[float], min_points: int = 30) -> Optional[float]:
-    """value against a cohort's own rolling history; None until there is enough of it."""
-    xs = [x for x in history if x is not None]
-    if value is None or len(xs) < min_points:
-        return None
-    sd = statistics.pstdev(xs)
-    return round((value - statistics.mean(xs)) / sd, 2) if sd > 0 else None
-
-
-# Divergence: winning traders against losing traders (a contrarian read).
-WINNERS = ("Smart Money", "Money Printer")
-LOSERS = ("Giga-Rekt", "Full Rekt", "Semi-Rekt", "Exit Liquidity")
-
-
-# Per-coin groups for the coin page. Every coin, not only the top 40: cohorts are merged into
-# three groups so a thin coin still has readable numbers. A wallet can be in more than one.
-WHALE_MIN_EQUITY = 1e6                     # Tidal Whale and Leviathan: $1M+ perp equity
-COIN_GROUPS = ("winners", "losers", "whales")
-
-
-def _coin_groups_of(w: WalletState) -> List[str]:
-    out = []
-    if w.all_time_pnl is not None and w.all_time_pnl >= PROVEN_PNL:     # WINNERS cohorts
-        out.append("winners")
-    if w.all_time_pnl is not None and w.all_time_pnl < 0:               # LOSERS cohorts
-        out.append("losers")
-    if w.equity >= WHALE_MIN_EQUITY:
-        out.append("whales")
-    return out
-
-
-def coin_groups(states: Iterable[WalletState]) -> Dict[str, Dict[str, List[float]]]:
-    """Per coin ('' = all markets), per group: [wallets long, wallets short, long USD, short USD].
-    A wallet counts on the side of its net USD (in that coin, or over all coins for ''); USD is
-    each position's value when the wallet was read. Market makers excluded; no row for a coin
-    nobody in the group holds."""
-    out: Dict[str, Dict[str, List[float]]] = {}
-    for w in states:
-        if not w.positions or len(w.positions) > MAX_POSITIONS:
-            continue
-        groups = _coin_groups_of(w)
-        if not groups:
-            continue
-        by: Dict[str, List[float]] = {}
-        for p in w.positions:
-            side = by.setdefault(p.coin, [0.0, 0.0])
-            side[0 if p.long else 1] += p.usd
-        by[""] = [sum(v[0] for v in by.values()), sum(v[1] for v in by.values())]
-        for coin, (lu, su) in by.items():
-            row = out.setdefault(coin, {})
-            for g in groups:
-                c = row.setdefault(g, [0, 0, 0.0, 0.0])
-                c[0] += lu > su
-                c[1] += su > lu
-                c[2] += lu
-                c[3] += su
-    return out
-
-
-def coin_groups_from_rows(rows: Iterable[dict]) -> Dict[str, Dict[str, List[float]]]:
-    """The same groups from stored per-cohort snapshot rows (``aggregate`` output): used to
-    fill the per-coin record for the coins that had cohort rows before it existed. Whales and
-    winners/losers come from different dimensions, so each wallet is still counted once per group."""
-    out: Dict[str, Dict[str, List[float]]] = {}
-    member = {**{c: "winners" for c in WINNERS}, **{c: "losers" for c in LOSERS}}
-    for r in rows:
-        if r["dimension"] == "pnl":
-            g = member.get(r["cohort"])
-        else:
-            g = "whales" if r["cohort"] in ("Tidal Whale", "Leviathan") else None
-        if g is None:
-            continue
-        c = out.setdefault(r["symbol"] or "", {}).setdefault(g, [0, 0, 0.0, 0.0])
-        c[0] += r.get("long_wallets") or 0
-        c[1] += r.get("short_wallets") or 0
-        c[2] += r.get("long_usd") or 0.0
-        c[3] += r.get("short_usd") or 0.0
-    return out
-
-
-def divergence(rows: List[dict], symbol: Optional[str] = None) -> dict:
-    def group(names):
-        rs = [r for r in rows if r["dimension"] == "pnl" and r["cohort"] in names and r["symbol"] == symbol]
-        lo, sh = sum(r["long_usd"] for r in rs), sum(r["short_usd"] for r in rs)
-        return {"bias": _bias(lo, sh), "long_usd": lo, "short_usd": sh, "wallets": sum(r["positioned"] for r in rs)}
-    win, lose = group(WINNERS), group(LOSERS)
-    d = None if win["bias"] is None or lose["bias"] is None else round(win["bias"] - lose["bias"], 4)
-    return {"symbol": symbol, "winners": win, "losers": lose, "divergence": d}

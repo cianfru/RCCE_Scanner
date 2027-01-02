@@ -53,7 +53,7 @@ Until version 2 the cohort sweep read every focus wallet (about 2,800 whales and
 
 - **Changed** means a coin opened, closed or flipped, or a coin's size moved by more than 1% and more than $500. Positions under $500 are ignored. Closing everything counts as a change (10 min), then the wallet is flat (2 h).
 - The sweep looks for due wallets every 5 minutes, so "10 min" means 10 to 15. Intervals of 30 minutes or more get plus or minus 10% so wallets do not bunch into bursts.
-- Wallets outside the focus set keep their one check a day.
+- Since January 2027 this cadence is for the roster only; other wallets are read once a day (next section).
 - At deploy every focus and roster wallet is due at once, so the first tick reads them all (like one old sweep, about 15 minutes at the sweep's rate budget). Then they start on the 60-minute step (2 hours if flat), spreading out with the jitter. The first reading of a wallet never read before counts as a change.
 
 **Records at their boundaries.** A reading counts as current for up to 2.5 hours (the slowest tier plus a tick and the 20-minute pause after each 4-hour close; was 75 minutes). The 4-hour trader record and the 30-minute cohort snapshots use the readings on hand: an unchanged wallet's last reading is its current position (its dollar value is at the price when it was read). No extra reading is made at the boundary. Only when the cohort sweep is off and nobody has been viewing does HyperLens read every roster wallet at the 4-hour close, as before.
@@ -89,6 +89,19 @@ Linked wallets are joined into one group (A with B and B with C make a group of 
 | 627 | first-start seed from fills | | 37,300 | 1 of 2: NEAR only, same-minute trades |
 
 The two version 2 pairs trade at the same minutes; each passes in one replay and misses the share test (67-70%) in the other, so pairs near the thresholds can come and go from day to day. A pair of BTC buyers adding every day, 13 hours apart on the median, is kept apart by the gap test. Two of the three study wallets are not in the version 2 dry run: their perp accounts were empty on 29 September and the dry run had no 7-day HyperLens history (production does).
+
+## Wallets outside the roster: once a day (January 2027)
+
+Until January 2027 the sweep also read about 2,300 large wallets on the cadence above and every other $10K+ leaderboard wallet daily (14,835 in all). That fed the Cohorts tab and three groups on coin charts (all-time winners, losers, whales), now removed; coin charts show the proven traders instead.
+
+What is left needs about 6,100 wallets, one reading a day each:
+
+- **Roster candidates** (about 2,600): the roster leaves out wallets with under $5K of perp equity, so it needs a reading of every wallet that could join.
+- **The Market page's daily record** (`assign.on_record`): smart money, $100K+ all-time profit with $10K+ in perps, and whales, $1M+ in perps. They are read in the 75 minutes before 00:00 UTC; one snapshot is written at the first tick after it. Same groups and rules as before.
+
+**The signals' list does not change.** A large account outside the roster used to be at most 2.5 hours old when the roster was rebuilt, and could now be a day old. So at each rebuild the wallets the lists rest on (both lists and the 300 largest accounts) whose reading is missing, or is a large account's and old, are read again before the lists settle (`hl_intelligence._confirm_roster`; `test_cohorts.SameRosterTests`).
+
+Requests: about 16 a minute instead of 62 (roster 12, daily 4; a busier hour before 00:00 UTC), from a three-day simulation on the real leaderboard of 2 January 2027. It saves requests and disk writes, not money: the old work was about 2 minutes of CPU a day, and the half-hourly snapshot 2.4 s of CPU and 14 MB for a moment. Old rows stay in cohorts.db and are no longer read, except the snapshots the market history uses.
 
 ## Cost
 
@@ -168,23 +181,20 @@ Once a day, after the 00:00 UTC close, `backend/wallet_history.py` reads the swe
 Changing the cohort moves the Radar's trader counts and the stored lean series.
 
 - `trader_lean` rows (the 4-hour record per coin and group) have a `roster_version` column: 2 from this change on, empty (NULL) before, and 3 from 31 Oct 2026 (net-exposure counting, below). Split studies on it.
-- Cohort snapshots (the Cohorts tab, every 30 minutes) carry `"roster_version": 2` inside their data.
+- Cohort snapshots (every 30 minutes until January 2027, then daily) carry `"roster_version": 2` inside their data.
 - `position_opens` and `convergences` rows have a `roster_version` column (NULL before). The convergence forward test (docs/reviews/trader-convergence-forward-test.md) was declared on version 1: 300 wallets, $50K accounts, readings every 30 minutes, a 2-hour gap limit (now 2.5 hours, to cover the flat tier). Version 2 rows are a different variant and need their own declaration and count.
 - `/api/hyperlens/status` shows `roster_version`, the targets and the cadence.
 
 ## Coin page: long and short over time
 
-Each coin page has a "Long and short" card: wallets (or dollars) long above a line and short below it, every 4 hours, for four groups. `GET /api/coin-positioning?coin=BTC&days=30` (an edge feed, cached a minute) returns them.
+Under a coin's candles: wallets (or dollars) long above a line and short below it, every 4 hours, for two groups. `GET /api/coin-positioning?coin=BTC&days=30` (an edge feed, cached a minute) returns them; `/api/coin-positioning/recent` has the last 24 hours.
 
 | Group | Who | Record |
 |---|---|---|
-| Profitable traders | the monthly list (roster rules above) | `trader_lean` `coin:<COIN>` rows, every coin they hold, 400 days. A recorded close without the coin is 0/0. |
-| All-time winners | cohort sweep wallets up $100K+ all time (Smart Money and Money Printer cohorts) | `coin_positioning` in cohorts.db |
-| All-time losers | cohort sweep wallets with an all-time loss (the four Rekt cohorts) | same |
-| Whales | cohort sweep wallets with $1M+ perp equity (Tidal Whale, Leviathan) | same |
+| Profitable traders | the monthly list (roster rules above) | `trader_lean` `coin:<COIN>` rows, every coin they hold, 400 days. A recorded close without the coin is 0/0. Every 30 minutes in `coin_recent` (cohorts.db, 3 days). |
+| Proven traders | the steady list (below) | `proven_readings`: the first hourly reading after each close, 30 days |
 
-- **`coin_positioning`** (cohorts.db, `WITHOUT ROWID`, key `(coin, ts)`): per group, wallets long and short and USD long and short, written at the first cohort snapshot of each 4h candle for every coin held (`assign.coin_groups`), with a `''` row for all markets that also marks the time as recorded. About 65 KB a day, kept 400 days. When the table is first created it is filled once from the per-symbol cohort rows already stored (the 40 largest coins); those times carry `full = 0`, so another coin missing there is a gap, not a zero.
-- **Live point:** each group's latest reading is appended (profitable traders from the current readings, the cohort groups from the last 30-minute snapshot), marked `live`.
+- **Live point:** each group's latest reading is appended, marked `live`.
 - **`roster_rebuilds`** (hyperlens.db): when the profitable-trader list was rebuilt and how many wallets joined and left. A step in the counts at a rebuild is the list changing, not trading; the chart marks rebuilds where 5 or more wallets changed. Rebuilds before the table existed are estimated once from the hourly snapshots (hours in which 5 or more tracked wallets had their first snapshot; who left is not known).
 - Builder-dex (`xyz:`) coins have no rows in either record.
 

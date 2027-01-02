@@ -3,14 +3,13 @@ import { slotBars, count } from "../utils/coinPositioning.js";
 import { usd } from "../utils/cohorts.js";
 import { COIN_GROUPS } from "../utils/traderGroups.js";
 
-const SLOT_S = 1800;
-const SLOTS = 48;                 // the last 24 hours
+const DAY_S = 86400;
 const H4 = 4 * 3600;
 const hhmm = t => new Date(t * 1000).toISOString().slice(11, 16);
 
-// Under the coin chart: the last 24 hours of the selected group, one bar pair per half hour
+// Under the coin chart: the last 24 hours of the selected group, one bar pair per half hour or hour
 // (long above the line, short below), the newest on the right. Dashed lines mark the 4-hour
-// closes. The values show while a half hour is pointed at or tapped; the bar below has the latest.
+// closes. The values show while a bar is pointed at or tapped; the bar below has the latest.
 export default function RecentStrip({ data, failed, group, measure }) {
   const box = useRef(null);
   const [W, setW] = useState(0);
@@ -25,11 +24,12 @@ export default function RecentStrip({ data, failed, group, measure }) {
   }, []);
 
   const series = data?.groups?.[group];
+  const SLOT_S = series?.slot_s || 1800, SLOTS = DAY_S / SLOT_S;      // proven traders are read once an hour
   const endT = useMemo(() => {
     const ts = Object.values(data?.groups || {}).flatMap(g => g.t || []);
     return Math.max(Math.floor(Date.now() / 1000), ...ts);
   }, [data]);
-  const bars = useMemo(() => slotBars(series, measure, SLOT_S, endT, SLOTS), [series, measure, endT]);
+  const bars = useMemo(() => slotBars(series, measure, SLOT_S, endT, SLOTS), [series, measure, SLOT_S, endT, SLOTS]);
   const filled = bars.filter(b => b.long != null);
   const peak = Math.max(0, ...filled.map(b => Math.max(b.long, b.short)));
   const top = peak || 1;
@@ -71,7 +71,7 @@ export default function RecentStrip({ data, failed, group, measure }) {
     </div>
     <div ref={box} className="chart-recent-plot">
       {W > 0 && <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img"
-        aria-label={`${name}: ${measure === "usd" ? "dollars" : "wallets"} long above the line and short below, each half hour over the last 24 hours`}
+        aria-label={`${name}: ${measure === "usd" ? "dollars" : "wallets"} long above the line and short below, over the last 24 hours`}
         onPointerMove={onMove} onPointerDown={onMove} onPointerCancel={clear}
         onPointerLeave={e => { if (e.pointerType === "mouse") clear(); }}>
         <rect className="chart-recent-now" x={x(SLOTS - 1)} y={0} width={slotW} height={H - labelH} />
