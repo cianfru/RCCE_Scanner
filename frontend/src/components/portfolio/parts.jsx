@@ -151,7 +151,7 @@ export function textWidth(text, size = 11, family = "mono", weight = 500) {
     try {
       measureCtx = measureCtx || document.createElement("canvas").getContext("2d");
       const css = getComputedStyle(document.documentElement);
-      const fam = family === "mono" ? css.getPropertyValue("--font-geist-mono") || "monospace" : css.getPropertyValue("--font-geist-sans") || "sans-serif";
+      const fam = family === "mono" ? css.getPropertyValue("--font-num") || "monospace" : css.getPropertyValue("--font-sans") || "sans-serif";
       measureCtx.font = `${weight} ${size}px ${fam}`;
       return measureCtx.measureText(s).width;
     } catch { /* no canvas */ }

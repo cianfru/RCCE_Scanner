@@ -36,7 +36,7 @@ export const BANDS = {
 };
 export const GLYPHS = { tp: [-11, -5], sl: [5, 11], traders: [-11.5, -6.5], entry: [-4.5, 4.5], tick: [-8, 8], liq: [-7, 7], trend: [-6, 6], brk: [-6, 6], visit: [-5, 5] };
 export const TRADERS_LIFTED = [-17.5, -12.5];
-// Text sizes (px) and an approximate width when no measure is given: Geist Mono is 0.6 em a figure.
+// Text sizes (px) and an approximate width when no measure is given: the font's figures are about 0.6 em.
 export const TEXT_PX = { mark: 11, label: 11, more: 11 };
 const approx = (text, size) => String(text).length * size * 0.6;
 

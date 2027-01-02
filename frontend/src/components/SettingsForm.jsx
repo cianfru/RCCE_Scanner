@@ -60,7 +60,7 @@ const PRESETS = [
 
 const THEMES = [{ key: "dark", label: "Dark" }, { key: "light", label: "Light" }];
 
-// Section labels: sentence case, Geist 12/600, text3.
+// Section labels: sentence case, 12/600, text3.
 const SECTION = { fontSize: 12, fontWeight: 600, color: T.text3, fontFamily: T.font, letterSpacing: 0 };
 const ROW = {
   display: "flex", alignItems: "center", justifyContent: "space-between",

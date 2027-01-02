@@ -40,7 +40,7 @@ function EquityChart({ equity, btcEquity, height = 260 }) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
 
-    const font = `12px ${getComputedStyle(document.documentElement).getPropertyValue("--font-geist-mono") || "monospace"}`;
+    const font = `12px ${getComputedStyle(document.documentElement).getPropertyValue("--font-num") || "monospace"}`;
     const textColor = resolveToken("chartText");
     const strategyColor = resolveToken("accent");
     const btcColor = col("#fb923c");

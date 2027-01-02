@@ -25,6 +25,7 @@ import {
   createSeriesMarkers,
 } from "lightweight-charts";
 import { col, T, alpha, REGIME_META, SIGNAL_META, resolveToken, getBaseSymbol } from "../theme.js";
+import { keepChartFont } from "../utils/chartFont.js";
 import { sideColor } from "../utils/traderFormat.js";
 import { candleBars, points, latest, recorded, count } from "../utils/coinPositioning.js";
 import { usd as fmtPosUsd } from "../utils/cohorts.js";
@@ -222,7 +223,7 @@ export default function BMSBChart({
       layout: {
         background: { type: ColorType.Solid, color: "transparent" },
         textColor: resolveToken("chartText"),
-        fontFamily: "'SF Mono', 'Fira Code', monospace",
+        fontFamily: T.mono,
         fontSize: 12,
         attributionLogo: false,
         // The long/short pane's divider: as quiet as the grid.
@@ -263,6 +264,7 @@ export default function BMSBChart({
       handleScale: { mouseWheel: true, pinch: true },
     });
     chartRef.current = chart;
+    keepChartFont(chart);
 
     // Watermark (must be attached to a pane, not the chart)
     const baseSymbol = getBaseSymbol(symbol);
