@@ -111,13 +111,10 @@ export const SCOPY = {
   stages: ["Rally building", "Rally fading", "Selling off", "Selling easing"],
   summary: (z, stage, age) => [`The typical coin scores `, signed(z), `: stretched ${z < 0 ? "below" : "above"} its own trend${stage === 1 || stage === 3 ? ", less than before" : ""}. Day ${age}.`],
   find: "Find a coin", clear: "Clear", none: "No such coin here.",
-  hint: "Tap or slide along the bars to name their coins. Tap a coin to compare it.",
   slice: (k, step, n) => {
     const a = -EDGE + k * step, b = a + step, d = step < 0.5 ? 2 : 1, last = Math.round((2 * EDGE) / step) - 1;
     return `${k === 0 ? `Below ${signed(b, d)}` : k === last ? `${signed(a, d)} or more` : `${signed(a, d)} to ${signed(b, d)}`} · ${n} ${n === 1 ? "coin" : "coins"}`;
   },
-  top: "Furthest above", bottom: "Furthest below",
-  all: n => `Show all ${n}`, fewer: "Show fewer",
   noScores: d => `Scores of single coins go back to ${d}.`,
   noScore: c => `${c} has too little history on this day.`,
   compare: a => { const up = a.diff >= 0; return `${Math.abs(a.diff) < 0.05 ? "level with" : `${Math.abs(a.diff).toFixed(1)} ${up ? "above" : "below"}`} the typical coin, ${up ? "higher" : "lower"} than ${Math.round(100 * (up ? a.lower : a.higher))}% of coins`; },
@@ -125,7 +122,7 @@ export const SCOPY = {
   trailed: { 2: "In past sell-offs, most coins this far above the rest trailed the market over the next 30 days.",
     3: "In past easings, coins this far above the rest trailed the market by about 3 points over the next 30 days." },
   coins: "Where the coins stand",
-  below: "stretched below", usual: "usual", above: "stretched above", typical: "typical coin",
+  below: "stretched below", above: "stretched above", middle: "typical",
   noCoins: d => `Single coins go back to ${d}.`,
   time: "The typical coin through time",
   latest: "Latest",
@@ -140,7 +137,7 @@ export const SCOPY = {
     stage: ["The score: how far a coin's price is from the straight line that best fits its last 300 days, against how far it usually is. 0 is usual. The typical coin is the one in the middle.",
       "The stage: above or below usual, and growing or easing. It turns when the typical coin moves 0.75 back from its furthest point.",
       "Since 2021 the score was back at usual before a new extreme after 13 of 14 easings and 10 of 11 fadings. Prices were less clear: lower by then after 5 of 10 easings and 8 of 10 fadings. Context, not a signal."],
-    coins: ["How many coins stand at each score.",
+    coins: ["Every coin in the bar of its score, highest first: the longer the bar, the more coins there. Tap one to compare it with the typical coin; tap it again to clear.",
       "The highest fifth of coins over the next 30 days, against the market, since 2019 with coins that died included: about 3 points behind in an easing (on every check) and a sell-off (most coins, not the average), about 2 behind as a rally builds, no difference as it fades.",
       "It says which coins trailed, not which fell. Context, not a signal."],
     time: ["The typical coin's score each day, coloured by stage. Drag along it to go back: everything here follows. A chosen coin is the white line."],

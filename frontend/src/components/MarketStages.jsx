@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Tabs from "./Tabs.jsx";
 import TokenLogo from "./TokenLogo.jsx";
 import { Info, loadStretch } from "./MarketHistorySections.jsx";
@@ -8,57 +8,62 @@ import { dayDate, monthOf, yearOf } from "../utils/marketHistory.js";
 import { EDGE, LINE, SCOPY, against, averageLog, binsOf, fitLine, priceTicks, priceWords, scoreOf, scoresOn, signed, stageAge, stagesOf, trendEnds, versusNow } from "../utils/marketStretch.js";
 
 // The market page's first tab: the market as a whole by stretch (owner, 1 January 2027: "move away from single coins and have
-// a broader picture"). The stage, the coins by score with their names and one to compare, the typical coin through time (drag to go back:
+// a broader picture"). The stage, every coin in the bar of its score and one to compare, the typical coin through time (drag to go back:
 // everything follows) and the average coin, or the chosen one, with its trend line.
 
 const RANGES = [{ key: "6m", label: "6M", days: 182 }, { key: "1y", label: "1Y", days: 365 }, { key: "all", label: "All", days: null }];
-const FEW = 12;                                      // coins named before "show all"
+const FEW = 6;                                       // coins a search offers
 const coins = {};                                    // one coin's closes, kept for the visit
 const loadCoin = c => (coins[c] ||= apiFetch(`/api/market-stretch/coin/${encodeURIComponent(c)}`).then(r => (r.ok ? r.json() : null)).catch(() => null));
 
-// How many coins stand at each score, as bars a finger can hit: tap one, or slide along them, and its coins are named
-// below (owner, 1 January 2027: stacked dots did not say which coin was which).
-function Bars({ all, typical, stage, mine, slice, setSlice, step }) {
-  const [box, W] = useWidth();
-  const down = useRef(null);                          // the bar under the finger, or null when it is up
-  const H = 200, base = H - 42, n = Math.round((2 * EDGE) / step), cell = (W - 16) / n;
-  const x = v => 8 + ((Math.max(-EDGE, Math.min(EDGE, v)) + EDGE) / (2 * EDGE)) * (W - 16);
-  const bins = binsOf(all, step);
-  const most = Math.max(1, ...bins.map(b => b.length)), h = c => (c ? Math.max(3, (c / most) * (base - 34)) : 0);
-  const tx = x(typical), left = tx > W / 2, mx = mine ? x(mine.z) : 0, end = mx > W - 70;
-  const at = e => { const b = e.currentTarget.getBoundingClientRect(); return Math.max(0, Math.min(n - 1, Math.floor((e.clientX - b.left - 8) / cell))); };
-  // The nearest bar with coins in it, so a tap in a gap still answers.
-  const near = k => { for (let d = 0; d < n; d++) for (const q of [k - d, k + d]) if (bins[q]?.length) return q; return null; };
-  const key = e => {
-    const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-    if (!d) return;
-    e.preventDefault();
-    let q = slice == null ? near(Math.floor((typical + EDGE) / step)) : slice + d;
-    while (q >= 0 && q < n && !bins[q].length) q += d;
-    if (q >= 0 && q < n) setSlice(q);
+// Every coin in the bar of its score, highest on top, with its logo and name: nothing has to be opened to see who is where
+// (owner, 2 January 2027: the list under the bars pushed the page down). A tapped coin's reading lies over the page.
+function Field({ all, typical, stage, pick, onPick, match, step, below, day, reading }) {
+  const box = useRef(null), tall = useRef(null);
+  const [tip, setTip] = useState(null);               // { coin, left, top } of the open reading
+  const bins = binsOf(all, step), n = bins.length, used = bins.map((b, k) => (b.length ? k : -1)).filter(k => k >= 0);
+  const mid = Math.max(0, Math.min(n - 1, Math.floor((typical + EDGE) / step + 1e-9)));
+  const lo = Math.min(mid, ...used), hi = Math.max(mid, ...used);
+  // The bars grow and shrink with the day. The charts that are dragged to change it stand below, so the page follows.
+  useLayoutEffect(() => {
+    const h = box.current.offsetHeight, was = tall.current;
+    tall.current = h;
+    if (below.current && was != null && h !== was) window.scrollBy({ top: h - was, behavior: "instant" });
+    below.current = false;
+  }, [day, below]);
+  useEffect(() => { setTip(null); }, [day]);
+  useEffect(() => {
+    if (!tip) return undefined;
+    const away = e => { if (!e.target.closest?.(".ms-coinbtn")) setTip(null); };
+    const esc = e => { if (e.key === "Escape") setTip(null); };
+    document.addEventListener("pointerdown", away); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", esc); };
+  }, [tip]);
+  const tap = (e, coin) => {
+    if (coin === pick) { onPick(""); setTip(null); return; }
+    const b = box.current.getBoundingClientRect(), q = e.currentTarget.getBoundingClientRect(), w = Math.min(280, b.width);
+    onPick(coin);
+    setTip({ coin, w, left: Math.max(0, Math.min(b.width - w, q.left - b.left + q.width / 2 - w / 2)), top: q.bottom - b.top + 6 });
   };
-  return <div ref={box}><svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="slider" tabIndex={0} aria-label={SCOPY.coins} aria-valuemin={0} aria-valuemax={n - 1}
-    aria-valuenow={slice ?? 0} aria-valuetext={slice == null ? undefined : SCOPY.slice(slice, step, bins[slice]?.length || 0)} className={`ms-bars is-s${stage}${slice == null ? "" : " has-slice"}`} onKeyDown={key}
-    onPointerDown={e => { const k = near(at(e)); down.current = k; e.currentTarget.setPointerCapture(e.pointerId); setSlice(k === slice ? null : k); }}
-    onPointerMove={e => { if (down.current == null) return; const k = near(at(e)); if (k !== down.current) { down.current = k; setSlice(k); } }}
-    onPointerUp={() => { down.current = null; }} onPointerCancel={() => { down.current = null; }}>
-    {bins.map((b, k) => b.length > 0 && <rect key={k} className={k === slice ? "is-on" : undefined} x={8 + k * cell + 1} width={Math.max(2, cell - 2)} y={base - h(b.length)} height={h(b.length)} rx={2} />)}
-    <line className="mh-zero" x1={8} x2={W - 8} y1={base} y2={base} />
-    {[-2, 0, 2].map(v => <text key={v} className="mh-tick" x={x(v)} y={base + 16} textAnchor="middle">{v ? signed(v, 0) : 0}</text>)}
-    <text className="ms-word" x={8} y={H - 5}>{SCOPY.below}</text>
-    <text className="ms-word" x={x(0)} y={H - 5} textAnchor="middle">{SCOPY.usual}</text>
-    <text className="ms-word" x={W - 8} y={H - 5} textAnchor="end">{SCOPY.above}</text>
-    <line className="ms-now" x1={tx} x2={tx} y1={20} y2={base} />
-    <text className="ms-word is-strong" x={tx + (left ? -6 : 6)} y={14} textAnchor={left ? "end" : "start"}>{SCOPY.typical}</text>
-    {mine && <><line className="ms-now" x1={mx} x2={mx} y1={34} y2={base} /><circle className="ms-mine" cx={mx} cy={base} r={6} />
-      <text className="ms-word is-strong" x={mx + (end ? -7 : 7)} y={44} textAnchor={end ? "end" : "start"}>{mine.coin}</text></>}
-  </svg></div>;
+  const rows = [];
+  for (let k = hi; k >= lo; k--) {
+    const list = [...bins[k]].sort((p, q) => q.z - p.z), edge = -EDGE + (k + 1) * step, cells = list.map(o => <li key={o.coin}>
+      <button type="button" className={`ms-coinbtn${match && !match(o.coin) ? " is-off" : ""}`} aria-pressed={o.coin === pick} aria-label={`${o.coin} ${signed(o.z)}`} onClick={e => tap(e, o.coin)}>
+        <TokenLogo symbol={`${o.coin}/USDT`} size={24} /><span data-long={o.coin.length > 5 || undefined}>{o.coin}</span></button></li>);
+    if (k === mid) cells.splice(list.filter(o => o.z >= typical).length, 0, <li key="-typical" className="ms-typical"><b>{signed(typical)}</b><span>{SCOPY.middle}</span></li>);
+    rows.push(<div key={k} className={`ms-row${Math.abs(edge) < 1e-9 ? " is-zero" : ""}`}>
+      {k < n - 1 && Math.abs(edge * 2 - Math.round(edge * 2)) < 1e-9 && <i>{Math.abs(edge) < 1e-9 ? 0 : signed(edge)}</i>}
+      {cells.length > 0 && <ul aria-label={SCOPY.slice(k, step, list.length)}>{cells}</ul>}</div>);
+  }
+  return <div ref={box} className={`ms-field is-s${stage}${pick ? " has-pick" : ""}`}>
+    <p className="ms-side">{SCOPY.above}</p>{rows}<p className="ms-side is-end">{SCOPY.below}</p>
+    {tip && tip.coin === pick && <div className="ms-tip" role="status" style={{ left: tip.left, top: tip.top, width: tip.w }}>{reading}</div>}
+  </div>;
 }
 
 // Named coins to pick from: logo, name, score.
-function Names({ list, pick, onPick, title }) {
-  return <div className="ms-names">{title && <h4>{title}</h4>}
-    <ul>{list.map(o => <li key={o.coin}><button type="button" aria-pressed={o.coin === pick} onClick={() => onPick(o.coin === pick ? "" : o.coin)}>
+function Names({ list, pick, onPick }) {
+  return <div className="ms-names"><ul>{list.map(o => <li key={o.coin}><button type="button" aria-pressed={o.coin === pick} onClick={() => onPick(o.coin === pick ? "" : o.coin)}>
       <TokenLogo symbol={`${o.coin}/USDT`} size={20} /><span>{o.coin}</span><i>{o.z == null ? "–" : signed(o.z)}</i></button></li>)}</ul></div>;
 }
 
@@ -169,11 +174,10 @@ export default function MarketStages({ rows }) {
   const [range, setRange] = useState("1y");
   const [at, setAt] = useState(null);                 // a day number, or null for the latest
   const [pick, setPick] = useState("");
-  const [slice, setSlice] = useState(null);           // the bar whose coins are named, or null for the two ends
-  const [every, setEvery] = useState(false);          // all of a bar's coins, past the first FEW
   const [find, setFind] = useState("");
   const [step] = useState(() => (typeof window !== "undefined" && window.innerWidth < 700 ? 0.5 : 0.25));
   const [closes, setCloses] = useState(null);
+  const below = useRef(false);                        // the day is being changed from a chart under the coins
   useEffect(() => {
     let alive = true;
     loadStretch().then(d => { if (alive) { if (d) setData(d); else setFailed(true); } });
@@ -199,14 +203,15 @@ export default function MarketStages({ rows }) {
   const typical = days[i].median_z, stage = stages[i] ?? 0, all = scoresOn(data, day), k = day - data.first;
   const def = RANGES.find(r => r.key === range), from = def.days ? Math.max(0, last - def.days) : 0;
   const a = pick ? against(all, pick, typical) : null;
-  const byScore = [...all].sort((p, q) => q.z - p.z), word = find.trim().toUpperCase();
+  const word = find.trim().toUpperCase();
   const choose = c => { setPick(c); setFind(""); };
   const scored = new Map(all.map(o => [o.coin, o.z]));
   const found = word ? data.coins.filter(c => c.includes(word)).sort((p, q) => q.startsWith(word) - p.startsWith(word) || p.localeCompare(q)).slice(0, FEW).map(coin => ({ coin, z: scored.get(coin) ?? null })) : null;
-  const inSlice = slice == null ? null : [...(binsOf(all, step)[slice] || [])].sort((p, q) => q.z - p.z);
+  const reading = !pick ? null : !a ? (day < data.first ? SCOPY.noScores(dayDate(data.first)) : SCOPY.noScore(pick))
+    : <><b>{pick} {signed(a.z)}</b>, {SCOPY.compare(a)}.{a.top && SCOPY.trailed[stage] && <em>{SCOPY.trailed[stage]}</em>}</>;
   const words = SCOPY.summary(typical, stage, stageAge(stages, i));
   const changeRange = key => { setRange(key); const d = RANGES.find(r => r.key === key).days; if (d && i < last - d) setAt(null); };
-  const setDay = d => setAt(d >= days[last].day ? null : Math.max(days[0].day, d));
+  const setDay = d => { below.current = true; setAt(d >= days[last].day ? null : Math.max(days[0].day, d)); };
   const e = series ? day - series.first : -1, gap = series && ends[e] != null ? Math.exp(series.log[e] - ends[e]) - 1 : null;
   const score = pick ? a?.z : typical;
   return <div className="ms">
@@ -217,27 +222,22 @@ export default function MarketStages({ rows }) {
     <div className="ms-bar">
       {pick ? <span className="ms-picked"><TokenLogo symbol={`${pick}/USDT`} size={22} /><b>{pick}</b><button type="button" className="mh-link" onClick={() => choose("")}>{SCOPY.clear}</button></span>
         : <input type="search" value={find} onChange={e => setFind(e.target.value)} placeholder={SCOPY.find} aria-label={SCOPY.find} autoComplete="off" autoCapitalize="characters" spellCheck={false} />}
+      {found && (found.length ? <Names list={found} pick={pick} onPick={choose} /> : <p className="ms-names ms-note">{SCOPY.none}</p>)}
       <span className="ms-day">{dayDate(day)}{i < last && <button type="button" className="mh-link" onClick={() => setAt(null)}>{SCOPY.latest}</button>}</span>
     </div>
-    {found && (found.length ? <Names list={found} pick={pick} onPick={choose} /> : <p className="ms-note">{SCOPY.none}</p>)}
 
     <section><div className="ms-head"><h3>{SCOPY.coins}<Info title={SCOPY.coins} paras={SCOPY.pop.coins} /></h3></div>
-      {all.length ? <Bars all={all} typical={typical} stage={stage} mine={all.find(o => o.coin === pick)} slice={slice} setSlice={k => { setSlice(k); setEvery(false); }} step={step} /> : <p className="ms-note">{SCOPY.noCoins(dayDate(data.first))}</p>}
-    <p className="ms-compare">{!pick ? SCOPY.hint : !a ? (day < data.first ? SCOPY.noScores(dayDate(data.first)) : SCOPY.noScore(pick)) : <><b>{pick} {signed(a.z)}</b>, {SCOPY.compare(a)}.{a.top && SCOPY.trailed[stage] && <em>{SCOPY.trailed[stage]}</em>}</>}</p>
-
-      {all.length > 0 && (inSlice?.length ? <>
-        <Names title={SCOPY.slice(slice, step, inSlice.length)} list={every ? inSlice : inSlice.slice(0, FEW)} pick={pick} onPick={choose} />
-        {inSlice.length > FEW && <button type="button" className="mh-link" onClick={() => setEvery(v => !v)}>{every ? SCOPY.fewer : SCOPY.all(inSlice.length)}</button>}</>
-        : <div className="ms-ends"><Names title={SCOPY.top} list={byScore.slice(0, 6)} pick={pick} onPick={choose} /><Names title={SCOPY.bottom} list={byScore.slice(-6).reverse()} pick={pick} onPick={choose} /></div>)}
+      {all.length ? <Field all={all} typical={typical} stage={stage} pick={pick} onPick={choose} step={step} below={below} day={day}
+        match={word ? c => c.includes(word) : null} reading={reading} /> : <p className="ms-note">{SCOPY.noCoins(dayDate(data.first))}</p>}
     </section>
 
     <section><div className="ms-head"><h3>{SCOPY.time}<Info title={SCOPY.time} paras={SCOPY.pop.time} /></h3><Tabs small label="Range" items={RANGES} value={range} onChange={changeRange} /></div>
-      <Timeline days={days.map(r => r.day)} stages={stages} medians={days.map(r => r.median_z)} from={from} i={Math.max(from, i)} setI={n => setAt(n === last ? null : days[n].day)} data={data} pick={pick} /></section>
+      <Timeline days={days.map(r => r.day)} stages={stages} medians={days.map(r => r.median_z)} from={from} i={Math.max(from, i)} setI={n => setDay(days[n].day)} data={data} pick={pick} /></section>
 
     <section><div className="ms-head"><h3>{SCOPY.line(pick)}<Info title={SCOPY.line(pick)} paras={SCOPY.pop.line} /></h3>
       <Tabs small label="Range" items={RANGES} value={range} onChange={changeRange} /></div>
       <div className="ms-head"><span className="ms-key"><i className="is-price">{SCOPY.keys.price}</i><i className="is-line">{SCOPY.keys.line}</i><i className="is-gap">{SCOPY.keys.gap}</i></span></div>
-      {pick && !closes ? <p className="ms-note">{SCOPY.loading}</p> : !series ? <p className="ms-note">{SCOPY.failed}</p> : <>
+      {pick && !closes ? <p className="ms-note ms-wait">{SCOPY.loading}</p> : !series ? <p className="ms-note">{SCOPY.failed}</p> : <>
         <p className="ms-read"><span>{dayDate(day)}</span>{gap == null ? <span>{SCOPY.noLine}</span> : <b>{SCOPY.fromLine(gap)}</b>}{score != null && <span>{SCOPY.score(score)}</span>}
           {i < last ? <button type="button" className="mh-link" onClick={() => setAt(null)}>{SCOPY.latest}</button> : <em>{SCOPY.drag}</em>}</p>
         <Trend series={series} ends={ends} from={days[from].day} to={days[last].day} day={day} setDay={setDay} priced={!!pick} /></>}

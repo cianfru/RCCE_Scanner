@@ -66,7 +66,7 @@ test('price ticks and their words', () => {
 test('numbers and words', () => {
   assert.equal(signed(-1.23), '−1.2'); assert.equal(signed(-0.04), '0.0'); assert.equal(signed(2, 0), '+2');
   assert.equal(versusNow(0.8), '−20%'); assert.equal(versusNow(2.5), '+150%'); assert.equal(versusNow(24.4), '×24');
-  const texts = [...SCOPY.stages, ...Object.values(SCOPY.trailed), SCOPY.hint, SCOPY.summary(-1.2, 3, 19).join(''), ...Object.values(SCOPY.pop).flat()];
+  const texts = [...SCOPY.stages, ...Object.values(SCOPY.trailed), SCOPY.middle, SCOPY.summary(-1.2, 3, 19).join(''), ...Object.values(SCOPY.pop).flat()];
   for (const t of texts) assert.ok(!FORBIDDEN.test(t) && !/larsson/i.test(t), t);
   for (const p of Object.values(SCOPY.pop)) assert.ok(countWords(p.join(' ')) <= 100, p[0]);
   assert.equal(SCOPY.summary(-1.2, 3, 19).join(''), 'The typical coin scores −1.2: stretched below its own trend, less than before. Day 19.');
