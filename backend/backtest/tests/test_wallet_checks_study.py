@@ -41,6 +41,17 @@ def test_the_arm_replaces_the_reading(monkeypatch):
     assert got["has_hyperlens"] is False
 
 
+def test_the_arm_can_stand_in_for_the_function_it_calls(monkeypatch):
+    """The lab puts the arm in the module's place: it must still reach the real function, with the checks on."""
+    import signal_synthesizer as S
+    seen = []
+    monkeypatch.setattr(S, "synthesize_signal", lambda row, **ctx: seen.append(S.WALLET_CHECKS))
+    arm = W.synthesizer("bull50")
+    monkeypatch.setattr(S, "synthesize_signal", arm)
+    S.synthesize_signal({"symbol": "ETH/USDT", "signal_bar_close_time": 20_400 * 86_400})
+    assert seen == [True] and S.WALLET_CHECKS is False
+
+
 def test_rebuilt_covers_both_windows():
     from backtest.larsson_study import HOLDOUT, windows
     table = W.rebuilt_readings()

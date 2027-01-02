@@ -83,7 +83,8 @@ def reader(arm: str, rebuilt: Optional[dict] = None):
 
 def synthesizer(arm: str, rebuilt: Optional[dict] = None):
     """signal_synthesizer.synthesize_signal with the arm's reading in place of the live one."""
-    from signal_synthesizer import synthesize_signal
+    import signal_synthesizer as S
+    real = S.synthesize_signal                       # held now: the lab puts this arm in its place while it runs
     read = reader(arm, rebuilt)
 
     def call(row, **ctx):
@@ -91,7 +92,11 @@ def synthesizer(arm: str, rebuilt: Optional[dict] = None):
         trend, conf, ratio = got or NEUTRAL
         ctx.update(has_hyperlens=got is not None, hl_consensus_trend=trend, hl_consensus_confidence=conf,
                    hl_consensus_net_ratio=ratio)
-        return synthesize_signal(row, **ctx)
+        before, S.WALLET_CHECKS = S.WALLET_CHECKS, True      # the arms measure the checks, on or off in the app
+        try:
+            return real(row, **ctx)
+        finally:
+            S.WALLET_CHECKS = before
     return call
 
 

@@ -223,7 +223,7 @@ export default function Sections() {
   const focus = data?.coins?.find(c => c.coin === data.focus) || null;
   return <>
       <Layer id="engine" kicker="Engine" title="The checks behind every signal." line="The engine names the regime, then tests the entry against its rules."
-        info={{ title: "The engine", body: <><p>The Reflexive Crypto Cycle Engine classifies each coin's regime from price deviation and trend energy.</p><p>An entry signal needs its checks: regime, stretch, heat, funding, market breadth and the tracked wallets. What fails is listed as it is. The row is {data?.focus || "the followed coin"} at the latest daily close.</p></> }}>
+        info={{ title: "The engine", body: <><p>The Reflexive Crypto Cycle Engine classifies each coin's regime from price deviation and trend energy.</p><p>An entry signal needs its checks: regime, stretch, heat, funding and market breadth. What fails is listed as it is. The row is {data?.focus || "the followed coin"} at the latest daily close.</p></> }}>
         <EngineRow row={data?.read} phone={phone} />
       </Layer>
       <Layer id="radar" kicker="Radar" title="Stretch and money on one map." line="Every perp by how stretched it is and how profitable traders lean. Switch sides: Long, Short or Both."

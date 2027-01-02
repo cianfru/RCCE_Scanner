@@ -48,6 +48,10 @@ DIV_EXIT = True
 # Strong long capped at Light long (docs/reviews/strong-long-replay-study.md): when on, a row that would be Strong long
 # is Light long, in every path that applies the final eligibility check. On since 9 November 2026, approved by the owner.
 STRONG_LONG_CAP = True
+# The tracked-wallet checks (docs/reviews/wallet-checks-study.md): when on, two half-weight entry checks, a point more in
+# the total, and an upgrade when the wallets lean clearly long. Off: the wallets' lean is still written in the reason and
+# the warnings, and changes no signal. Off since 2 January 2027, approved by the owner.
+WALLET_CHECKS = False
 
 # Entry rules the rule-lab study varies (docs/reviews/rule-lab-study.md). The defaults are the rules as they
 # have always run; the lab sets other values in its own process only.
@@ -429,7 +433,8 @@ def _synthesize_signal(
         ("macro_tailwind",   "Macro Tailwind",  f"ETF ${etf_flow_usd/1e6:+.0f}M CB {cb_premium*100:+.2f}%", "coinglass"),
     ]
 
-    # -- HyperLens conditions (weight 0.5, only when data available) --
+    # -- HyperLens conditions (weight 0.5, only when data available and WALLET_CHECKS is on) --
+    wallet_checks = WALLET_CHECKS and has_hyperlens
     # HL whale consensus: are the tracked 500 wallets aligned with this signal?
     cond_hl_aligned = (
         hl_consensus_trend == "BULLISH" and hl_consensus_confidence >= HL_CONFIDENCE_THRESHOLD
@@ -456,7 +461,7 @@ def _synthesize_signal(
         cg_score = 0.0
         total_max = 9.0
 
-    if has_hyperlens:
+    if wallet_checks:
         hl_score = float(hl_met) * HL_CONDITION_WEIGHT  # max 1.0
         total_max += 2 * HL_CONDITION_WEIGHT             # +1.0
     else:
@@ -466,13 +471,13 @@ def _synthesize_signal(
     score_pct = weighted_score / total_max if total_max > 0 else 0.0
 
     # For backward compat: conditions_met / conditions_total as integers
-    if has_coinglass and has_hyperlens:
+    if has_coinglass and wallet_checks:
         conditions_met = core_met + cg_met + hl_met
         conditions_total = 15
     elif has_coinglass:
         conditions_met = core_met + cg_met
         conditions_total = 13
-    elif has_hyperlens:
+    elif wallet_checks:
         conditions_met = core_met + hl_met
         conditions_total = 11
     else:
@@ -493,7 +498,7 @@ def _synthesize_signal(
             {"name": n, "label": l, "desc": d, "met": bool(c), "group": g}
             for (n, l, d, g), c in zip(_CG_NAMES, cg_conditions)
         ]
-    if has_hyperlens:
+    if wallet_checks:
         out.conditions_detail += [
             {"name": n, "label": l, "desc": d, "met": bool(c), "group": g}
             for (n, l, d, g), c in zip(_HL_NAMES, hl_conditions)
@@ -742,8 +747,8 @@ def _synthesize_signal(
         if out.signal in _hard_exits:
             return out
 
-        # Whale BULLISH + entry signal → upgrade one step
-        if (hl_consensus_trend == "BULLISH"
+        # Whale BULLISH + entry signal → upgrade one step (only with WALLET_CHECKS on)
+        if (WALLET_CHECKS and hl_consensus_trend == "BULLISH"
                 and hl_consensus_confidence >= 0.30
                 and hl_consensus_net_ratio > 0.2):
             if out.signal == "ACCUMULATE":
