@@ -15,6 +15,7 @@ import { Skeleton } from "./Skeleton.jsx";
 import { RegimeBadge, SignalDot, HeatCell } from "./badges.jsx";
 import { WATCH_TIP, WatchMark } from "./radar/shared.jsx";
 import useSetupMap from "../hooks/useSetupMap.js";
+import { keepChartFont } from "../utils/chartFont.js";
 import { compactUsd } from "../utils/money.js";
 import { watchToast } from "../utils/setupMap.js";
 import { sideColor, shortAddr } from "../utils/traderFormat.js";
@@ -225,7 +226,7 @@ function PortfolioChart({ portfolio, period, onPeriodChange, mode, onModeChange,
       layout: {
         background: { type: ColorType.Solid, color: "transparent" },
         textColor: resolveToken("chartText"),
-        fontFamily: "'Geist Mono', monospace",
+        fontFamily: T.mono,
         fontSize: 12,
         attributionLogo: false,
       },
@@ -251,6 +252,7 @@ function PortfolioChart({ portfolio, period, onPeriodChange, mode, onModeChange,
       handleScale: { mouseWheel: true, pinch: true },
     });
     chartRef.current = chart;
+    keepChartFont(chart);
 
     const lineColor = mode === "value"
       ? resolveToken("accent")

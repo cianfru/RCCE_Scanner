@@ -5,6 +5,10 @@ import { isAuthenticated, login } from "../auth.js";
 
 export { isAuthenticated };
 
+// The login screen keeps its own typefaces, whatever the app uses.
+const FONT = "'Geist', -apple-system, BlinkMacSystemFont, sans-serif";
+const MONO = "'Geist Mono', 'SF Mono', monospace";
+
 export default function AuthGate({ children }) {
   const [authed, setAuthed] = useState(isAuthenticated());
   const [value, setValue] = useState("");
@@ -52,7 +56,7 @@ export default function AuthGate({ children }) {
       flexDirection: "column",
       alignItems: "center",
       justifyContent: "center",
-      fontFamily: T.font,
+      fontFamily: FONT,
       position: "relative",
       overflow: "hidden",
     }}>
@@ -92,7 +96,7 @@ export default function AuthGate({ children }) {
         animation: shaking ? "shake 0.4s ease-in-out" : undefined,
       }}>
         <label style={{
-          display: "block", fontSize: 12, fontFamily: T.mono,
+          display: "block", fontSize: 12, fontFamily: MONO,
           color: T.text4, letterSpacing: "0.1em", marginBottom: 10,
           textTransform: "uppercase",
         }}>
@@ -106,7 +110,7 @@ export default function AuthGate({ children }) {
           placeholder="Enter password"
           style={{
             width: "100%", padding: "12px 14px",
-            fontSize: 14, fontFamily: T.mono,
+            fontSize: 14, fontFamily: MONO,
             background: T.bg, color: T.text1,
             border: `1px solid ${error ? "#ef4444" : T.border}`,
             borderRadius: 10, outline: "none",
@@ -118,7 +122,7 @@ export default function AuthGate({ children }) {
         />
         {error && (
           <p style={{
-            fontSize: 12, color: "#ef4444", marginTop: 8, fontFamily: T.mono,
+            fontSize: 12, color: "#ef4444", marginTop: 8, fontFamily: MONO,
           }}>
             {message || "Incorrect access code"}
           </p>
@@ -126,7 +130,7 @@ export default function AuthGate({ children }) {
         <button type="submit" style={{
           width: "100%", marginTop: 16, padding: "12px 0",
           boxSizing: "border-box",
-          fontSize: 13, fontWeight: 600, fontFamily: T.font,
+          fontSize: 13, fontWeight: 600, fontFamily: FONT,
           background: T.accent, color: T.bg,
           border: "none", borderRadius: 10, cursor: "pointer",
           letterSpacing: "0.04em",

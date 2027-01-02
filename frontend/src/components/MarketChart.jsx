@@ -6,6 +6,7 @@ import { T as TH, col, resolveToken } from "../theme.js";
 import { apiFetch } from "../edge.js";
 import { BCOPY, COLD, COUNTING_CHANGES, CROWD, GREED, HCOPY, HOT, INDICATORS, MCOPY, broadRuns, heatSeries, heatTurns,
          zoneOf } from "../utils/marketHeat.js";
+import { CHART_FONT, keepChartFont } from "../utils/chartFont.js";
 import { RANGES, dayDate, kUsd, usd } from "../utils/marketHistory.js";
 import { deriveRows } from "../utils/deriveWallets.js";
 import { SCOPY, versusNow } from "../utils/marketStretch.js";
@@ -105,7 +106,7 @@ function palette() {
     text1, text3: resolveToken("text3") || "#8a9a98", grid: resolveToken("chartGrid") || "rgba(255,255,255,0.05)",
     axis: resolveToken("chartText") || "#9aa", label: resolveToken("chartLabel") || "#1b2b2b", sep: resolveToken("border") || "#223",
     accent: col("#97FCE4"), green: TH.green, red: TH.red, orange: col("#fb923c"), cold: col("#7dd3fc"),
-    font: `${getComputedStyle(document.documentElement).getPropertyValue("--font-geist-mono").trim() || "ui-monospace"}, monospace`,
+    font: CHART_FONT,
   };
 }
 
@@ -164,6 +165,7 @@ export default function MarketChart({ rows, indicators, range, slim = false }) {
       timeScale: { borderVisible: false, rightOffset: 3, fixLeftEdge: true, fixRightEdge: true, lockVisibleTimeRangeOnResize: true },
     });
     chartRef.current = chart;
+    keepChartFont(chart);
     const t = d => d * DAY_S;
 
     // Price pane: broad uptrends and hot and cold days behind (full-height areas on hidden scales), BTC on a log scale,

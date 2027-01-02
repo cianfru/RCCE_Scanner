@@ -262,8 +262,8 @@ export const T = {
   loss:        "var(--t-loss)",
   stickyBg:    "var(--t-stickyBg)",
   // Static (not theme-dependent)
-  font:        "'Geist', -apple-system, BlinkMacSystemFont, sans-serif",
-  mono:        "'Geist Mono', 'SF Mono', monospace",
+  font:        "'Schibsted Grotesk', system-ui, sans-serif",
+  mono:        "'Schibsted Grotesk', system-ui, sans-serif",
   radius:      "14px",
   radiusSm:    "10px",
   radiusXs:    "8px",

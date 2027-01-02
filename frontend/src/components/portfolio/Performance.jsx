@@ -7,6 +7,7 @@ import { useTheme } from "../../ThemeContext.jsx";
 import HelpTip from "../HelpTip.jsx";
 import { pnlClass } from "./parts.jsx";
 import PnlCalendar from "./PnlCalendar.jsx";
+import { CHART_FONT, keepChartFont } from "../../utils/chartFont.js";
 import { usd, pct } from "../../utils/portfolio/format.js";
 import { resample, nearestPoint, extremes, PERIOD_STEP } from "../../utils/portfolio/series.js";
 import { palette, fade } from "./chartTheme.js";
@@ -39,7 +40,7 @@ function PerfChart({ data, raw, mode, lastVisit, height }) {
     const p = palette(box.current);
     const chart = createChart(box.current, {
       width: box.current.clientWidth, height,
-      layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: p.chartText, fontFamily: "'Geist Mono', monospace", fontSize: 11, attributionLogo: false },
+      layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: p.chartText, fontFamily: CHART_FONT, fontSize: 11, attributionLogo: false },
       grid: { vertLines: { visible: false }, horzLines: { color: p.grid } },
       crosshair: { mode: CrosshairMode.Magnet, vertLine: { color: p.cross, style: LineStyle.Dashed, labelBackgroundColor: p.bg }, horzLine: { color: p.cross, style: LineStyle.Dashed, labelBackgroundColor: p.bg } },
       timeScale: { borderColor: p.border, timeVisible: true, secondsVisible: false, rightOffset: 2 },
@@ -56,6 +57,7 @@ function PerfChart({ data, raw, mode, lastVisit, height }) {
     };
     tagsRef.current = { pnl: createSeriesMarkers(seriesRef.current.pnl, []), eq: createSeriesMarkers(seriesRef.current.eq, []) };
     chartRef.current = chart;
+    keepChartFont(chart);
     keyRef.current = "";
     const ro = new ResizeObserver(() => box.current && chart.applyOptions({ width: box.current.clientWidth }));
     ro.observe(box.current);

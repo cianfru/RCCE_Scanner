@@ -20,12 +20,16 @@
     <meta name="twitter:image" content="https://reflexsignal.xyz/og-image.jpg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&family=Geist:wght@400..600&family=Geist+Mono:wght@400..500&display=swap" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Geist+Mono:wght@400..500&display=swap" />
+    <link rel="preload" href="/fonts/reflex-grotesk-1.woff2" as="font" type="font/woff2" crossorigin />
     <style>
+      /* One family for titles, text and figures. Geist stays loaded for the login screen only.
+         The file is ours (scripts/make_font.py): its figures are always of one width, its dots and colons are not widened. */
+      @font-face { font-family: 'Schibsted Grotesk'; font-weight: 400 900; font-display: swap; src: url(/fonts/reflex-grotesk-1.woff2) format('woff2'); }
       :root {
-        --font-display: 'Bricolage Grotesque', system-ui, sans-serif;
-        --font-geist-sans: 'Geist', system-ui, sans-serif;
-        --font-geist-mono: 'Geist Mono', ui-monospace, monospace;
+        --font-display: 'Schibsted Grotesk', system-ui, sans-serif;
+        --font-sans: 'Schibsted Grotesk', system-ui, sans-serif;
+        --font-num: 'Schibsted Grotesk', system-ui, sans-serif;
       }
     </style>
     <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96.png?v=2" />

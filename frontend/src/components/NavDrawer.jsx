@@ -33,7 +33,7 @@ const MARKETS = [
   { kind: "spot", icon: "spot", label: "Spot markets" },
 ];
 
-// Section labels: sentence case, Geist 12/600, text3 (as in the gear popover).
+// Section labels: sentence case, 12/600, text3 (as in the gear popover).
 const sectionLabel = {
   fontSize: 12, fontWeight: 600, color: T.text3, fontFamily: T.font, letterSpacing: 0,
   padding: "0 8px 8px",

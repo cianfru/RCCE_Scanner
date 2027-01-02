@@ -1,5 +1,5 @@
 /* The owner's Intel page (IntelPage.jsx). Tokens only; no pills, no dots that move. */
-.intel{display:flex;flex-direction:column;gap:16px;font-family:var(--font-geist-sans),sans-serif;color:var(--t-text1);min-width:0;}
+.intel{display:flex;flex-direction:column;gap:16px;font-family:var(--font-sans),sans-serif;color:var(--t-text1);min-width:0;}
 .intel-card{padding:18px 20px;min-width:0;}
 .intel-head{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--t-text2);margin-bottom:14px;}
 .intel-head .intel-sub{margin-left:auto;font-weight:400;color:var(--t-text3);font-size:12px;font-variant-numeric:tabular-nums;}
@@ -10,7 +10,7 @@
 .intel-kpi:first-child{border-left:0;padding-left:0;}
 .intel-kpi-label{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--t-text3);white-space:nowrap;}
 .intel-kpi-value{font:550 34px/1.1 var(--font-display),sans-serif;letter-spacing:-.03em;margin-top:6px;font-variant-numeric:tabular-nums;}
-.intel-kpi-value small{font:500 15px var(--font-geist-sans),sans-serif;color:var(--t-text3);letter-spacing:0;margin-left:2px;}
+.intel-kpi-value small{font:500 15px var(--font-sans),sans-serif;color:var(--t-text3);letter-spacing:0;margin-left:2px;}
 .intel-kpi-foot{font-size:12px;color:var(--t-text3);margin-top:6px;font-variant-numeric:tabular-nums;min-height:16px;}
 .intel-meter{height:3px;border-radius:2px;background:var(--t-overlay10);margin-top:10px;overflow:hidden;}
 .intel-meter > i{display:block;height:100%;background:var(--t-accent);border-radius:2px;}
@@ -83,15 +83,15 @@
 
 /* Invites */
 .intel-new{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:18px;}
-.intel-input{flex:1 1 200px;max-width:280px;padding:9px 12px;font:14px var(--font-geist-sans),sans-serif;background:var(--t-bg);color:var(--t-text1);border:1px solid var(--t-border);border-radius:8px;outline:none;}
+.intel-input{flex:1 1 200px;max-width:280px;padding:9px 12px;font:14px var(--font-sans),sans-serif;background:var(--t-bg);color:var(--t-text1);border:1px solid var(--t-border);border-radius:8px;outline:none;}
 .intel-input:focus{border-color:var(--t-accent);}
-.intel-btn{padding:8px 14px;font:600 13px var(--font-geist-sans),sans-serif;border-radius:8px;cursor:pointer;border:1px solid var(--t-accent);background:var(--t-accent);color:var(--t-bg);}
+.intel-btn{padding:8px 14px;font:600 13px var(--font-sans),sans-serif;border-radius:8px;cursor:pointer;border:1px solid var(--t-accent);background:var(--t-accent);color:var(--t-bg);}
 .intel-btn:disabled{opacity:.5;cursor:default;}
 .intel-link{all:unset;cursor:pointer;font-size:12px;font-weight:600;color:var(--t-text3);border-bottom:1px solid transparent;}
 .intel-link:hover{color:var(--t-text1);}
 .intel-link:focus-visible{outline:2px solid var(--t-accent);outline-offset:2px;}
 .intel-link.warn{color:var(--t-loss);}
-.intel-code{font-family:'Geist Mono','SF Mono',monospace;font-size:13px;color:var(--t-text1);letter-spacing:.02em;}
+.intel-code{font-family:var(--font-num),sans-serif;font-size:13px;color:var(--t-text1);letter-spacing:.02em;}
 .intel-fresh td{background:var(--t-accentDim);}
 .intel-table .intel-state-active{color:var(--t-accent);}
 .intel-table .intel-state-expires{color:var(--t-text1);}

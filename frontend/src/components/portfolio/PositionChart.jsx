@@ -12,6 +12,7 @@ import { fillMarks, chartTimeframe } from "../../utils/traderBoard.js";
 import { marksInput, thinMarks } from "../../utils/portfolio/fillTrips.js";
 import { stamp, size as fmtSize, decimalsAt } from "../../utils/portfolio/format.js";
 import { displayName } from "../../utils/portfolio/displayNames.js";
+import { CHART_FONT, keepChartFont } from "../../utils/chartFont.js";
 import { meter, weightOf } from "../../utils/portfolio/weight.js";
 import { palette, fade } from "./chartTheme.js";
 import { sigWord, sigColor } from "./ScannerCell.jsx";
@@ -94,7 +95,7 @@ export default function PositionChart({ row, classified, events, openAt, height 
     const p = palette(box.current);
     const chart = createChart(box.current, {
       width: box.current.clientWidth, height,
-      layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: p.chartText, fontFamily: "'Geist Mono', monospace", fontSize: 11, attributionLogo: false },
+      layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: p.chartText, fontFamily: CHART_FONT, fontSize: 11, attributionLogo: false },
       grid: { vertLines: { color: p.grid }, horzLines: { color: p.grid } },
       crosshair: { mode: CrosshairMode.Normal,
         vertLine: { color: p.cross, width: 1, style: LineStyle.Dashed, labelBackgroundColor: p.bg },
@@ -110,7 +111,7 @@ export default function PositionChart({ row, classified, events, openAt, height 
     });
     const marks = new FillMarks({ long: p.accent, short: p.accent, ring: p.bg }, { maxR: 4 });
     series.attachPrimitive(marks);
-    chartRef.current = chart; seriesRef.current = series; marksRef.current = marks;
+    chartRef.current = chart; keepChartFont(chart); seriesRef.current = series; marksRef.current = marks;
     const placeSigs = () => {
       const ts = chart.timeScale();
       setSigs(placeSignals(sigsRef.current, t => ts.timeToCoordinate(t), ts.width()));

@@ -10,9 +10,10 @@
 // Four parts, each with its own switch in the chart's Layers menu: the profiles, the pullback zone, the opens and
 // prior extremes, and the levels.
 // What happened, drawn where it happened: no forecast.
+import { CHART_FONT } from "../utils/chartFont.js";
 import { placeRanges, placeLevels, lastDone, histogram, ticks, rangeTicks, pocRule, spread, mergeTicks, fibBands, fibTicks } from "../utils/valueLayer.js";
 
-const LABEL_FONT = "10px 'SF Mono', 'Fira Code', monospace";
+const LABEL_FONT = `11px ${CHART_FONT}`;
 const LABEL_GAP = 12;
 const PROFILE_SHARE = 0.3;       // a swing's widest histogram bar, as a share of the part of its box in view
 const PROFILE_MAX = 120;

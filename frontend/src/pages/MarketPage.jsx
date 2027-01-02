@@ -4,6 +4,7 @@ import Tabs from "../components/Tabs.jsx";
 import AsOf from "../components/AsOf.jsx";
 import MarketHistoryChart from "../components/MarketHistoryChart.jsx";
 import { Controls, Episodes, ForwardTest, Info, OVERLAYS, loadHistory, loadStretch, loadWallets } from "../components/MarketHistorySections.jsx";
+import MarketChanges from "../components/MarketChanges.jsx";
 import MarketStages from "../components/MarketStages.jsx";
 import CyclesChart from "../components/CyclesChart.jsx";
 import MarketToday from "../components/MarketToday.jsx";
@@ -57,7 +58,7 @@ function joinRows(data, fg, walletDays) {
 // The tabs, in reading order. The page opens on Stages: the market as a whole (owner, 1 January 2027). Uptrend share and
 // Fear & Greed left the row the same day, both being panes of the Chart tab; their views stay at ?view=breadth (linked
 // under the chart, with the past episodes and the forward test) and ?view=fear.
-const VIEWS = ["stages", "chart", "cycles", "positioning", "breadth", "fear"];
+const VIEWS = ["stages", "changes", "chart", "cycles", "positioning", "breadth", "fear"];
 // Positioning: BTC as a slim strip for time, then smart money and whales together. The profitable traders' pane left
 // on 14 November 2026 at the owner's request (the 30-day list picked no better traders than the crowd).
 const POSITIONING = ["band", "groups"];
@@ -106,7 +107,7 @@ export default function MarketPage({ style }) {
     <MarketToday data={data} rows={allRows} onPick={setView} onHoverCycle={setHiCycle} />
     <div className="mkt-head">
       <Tabs label="View" value={view} onChange={setView}
-        items={["stages", "chart", "cycles", "positioning"].map(key => ({ key, label: COPY.tabs[key] }))} />
+        items={["stages", "changes", "chart", "cycles", "positioning"].map(key => ({ key, label: COPY.tabs[key] }))} />
       <span className="mkt-head-right">
         <button type="button" className="mh-link mkt-derive" aria-haspopup="dialog" onClick={() => setDerive(true)}>{DCOPY.open}</button>
         <AsOf data={data} also={wallets} />
@@ -116,6 +117,9 @@ export default function MarketPage({ style }) {
   const drawer = derive && <Suspense fallback={null}><DeriveDrawer onClose={closeDerive} /></Suspense>;
   if (view === "stages") {
     return <div className="mkt" style={style}>{head}{drawer}<MarketStages rows={allRows} /></div>;
+  }
+  if (view === "changes") {
+    return <div className="mkt" style={style}>{head}{drawer}<MarketChanges rows={allRows} fearGreed={data.fear_greed} stretch={stretch} /></div>;
   }
   if (view === "cycles") {
     return <div className="mkt" style={style}>{head}{drawer}<CyclesChart rows={allRows} highlight={hiCycle} /></div>;

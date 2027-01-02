@@ -1,5 +1,6 @@
 // Lightweight Charts v5 series primitive: where past spikes bottomed, placed from the anchor
 // bar (the first bar after the spike's run, known at the time). History, not a forecast.
+import { CHART_FONT } from "../utils/chartFont.js";
 export default class SpikeZone {
   constructor({ anchorIndex, anchorClose, zone, colors }) {
     this.anchorIndex = anchorIndex;
@@ -43,7 +44,7 @@ export default class SpikeZone {
       ctx.setLineDash([]);
       ctx.fillStyle = c.line; ctx.beginPath(); ctx.arc(xm, ym, 3.5, 0, Math.PI * 2); ctx.fill();
       // Label inside the box, at its bottom edge, clear of the candles above.
-      ctx.font = "600 12px sans-serif"; ctx.fillStyle = c.text;
+      ctx.font = `600 12px ${CHART_FONT}`; ctx.fillStyle = c.text;
       let label = "Where past spikes bottomed";
       if (ctx.measureText(label).width > x2 - x1 - 12) label = "Past spike lows";
       const lx = Math.max(4, Math.min(mediaSize.width - ctx.measureText(label).width - 4, x1 + 6));
