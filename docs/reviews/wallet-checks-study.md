@@ -65,6 +65,6 @@ How to read it:
 
 The live landing feed showed 11 checks on HYPE: core and wallets, no CoinGlass, as in the replay. Were CoinGlass checks to return, the smaller total would also let some coins through that today stop just short (weighted score 9.0 of 12, where the Strong long path starts).
 
-## The change, prepared for the owner's approval
+## The change, approved by the owner on 2 January 2027
 
 `WALLET_CHECKS = False` in `signal_synthesizer.py`: no wallet entry checks, no extra point in the total, no upgrade. The wallets' lean stays in the reason and the warnings and on the Traders views. Setting it to True brings the checks back. Proof on the recorded inputs, every coin given a strong long reading: 0 of 191,463 decisions differ from the run without the checks (primary 1D and 4H, secondary 1D); a strong short reading, primary 1D: 0 of 19,417. The study sets it on for its own arms.

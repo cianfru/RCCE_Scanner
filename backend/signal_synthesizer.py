@@ -50,7 +50,7 @@ DIV_EXIT = True
 STRONG_LONG_CAP = True
 # The tracked-wallet checks (docs/reviews/wallet-checks-study.md): when on, two half-weight entry checks, a point more in
 # the total, and an upgrade when the wallets lean clearly long. Off: the wallets' lean is still written in the reason and
-# the warnings, and changes no signal.
+# the warnings, and changes no signal. Off since 2 January 2027, approved by the owner.
 WALLET_CHECKS = False
 
 # Entry rules the rule-lab study varies (docs/reviews/rule-lab-study.md). The defaults are the rules as they
