@@ -6,8 +6,7 @@ wallet_state_latest  one row per wallet, overwritten each poll (no per-wallet hi
 cohort_snapshots     aggregated rows, one reading a day at the 00:00 UTC close (until January 2027: every
                      30 minutes, for more cohorts and coins)
 sweep_runs           audit: duration, weight used, errors; an unfinished run is resumed
-coin_recent          HyperLens's profitable traders per coin, once per 30 minutes, kept 3 days
-                     (the coin page's last-24-hours strip)
+coin_recent          an older record (the profitable list per coin every 30 minutes), no longer written or read
 coin_positioning     an older record (all-time winners, losers and whales per coin), no longer written or read
 """
 from __future__ import annotations
@@ -24,8 +23,6 @@ from cohorts.assign import Position, WalletState, in_focus
 from hl_cadence import SETTLED_STREAK
 
 RETENTION_DAYS = 180
-RECENT_SLOT_S = 30 * 60        # coin_recent: one reading per 30-minute slot
-RECENT_RETENTION_DAYS = 3
 RUNS_RETENTION_DAYS = 14       # sweep_runs rows (one per tick with work since the adaptive cadence)
 PIN_ROSTER, PIN_ELITE = 1, 2   # wallets.pinned: HyperLens roster wallet; elite (read at least every 15 min)
 
@@ -58,18 +55,6 @@ CREATE TABLE IF NOT EXISTS cohort_snapshots (
     PRIMARY KEY (ts, dimension, cohort, symbol)
 );
 CREATE INDEX IF NOT EXISTS idx_cs_series ON cohort_snapshots(dimension, cohort, symbol, ts);
-CREATE TABLE IF NOT EXISTS coin_recent (
-    coin TEXT NOT NULL,
-    ts INTEGER NOT NULL,
-    profitable_ln INTEGER, profitable_sn INTEGER, profitable_lu INTEGER, profitable_su INTEGER,
-    winners_ln INTEGER NOT NULL DEFAULT 0, winners_sn INTEGER NOT NULL DEFAULT 0,
-    winners_lu INTEGER NOT NULL DEFAULT 0, winners_su INTEGER NOT NULL DEFAULT 0,
-    losers_ln INTEGER NOT NULL DEFAULT 0, losers_sn INTEGER NOT NULL DEFAULT 0,
-    losers_lu INTEGER NOT NULL DEFAULT 0, losers_su INTEGER NOT NULL DEFAULT 0,
-    whales_ln INTEGER NOT NULL DEFAULT 0, whales_sn INTEGER NOT NULL DEFAULT 0,
-    whales_lu INTEGER NOT NULL DEFAULT 0, whales_su INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (coin, ts)
-) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS sweep_runs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     started REAL NOT NULL,
@@ -240,38 +225,6 @@ class Store:
             q, args = q + " AND symbol = ?", args + [symbol]
         return [{"dimension": d, "cohort": c, "symbol": s or None, **json.loads(data)}
                 for d, c, s, data in self.db.execute(q, args)]
-
-    # --- profitable traders, the last few days every 30 minutes (coin page strip) ----
-    # NULL on the '' row: they were not available at that time (a gap); otherwise a coin missing at
-    # a recorded time means none of them held it. The table's other columns are no longer written.
-
-    def write_recent(self, ts: int, profitable: Optional[Dict[str, dict]]) -> int:
-        rows = []
-        for coin in set(profitable or {}) | {""}:
-            p = (profitable or {}).get(coin) or {}
-            rows.append((coin, int(ts), *([None] * 4 if profitable is None else
-                         [int(round(p.get(k) or 0)) for k in ("long", "short", "long_usd", "short_usd")])))
-        self.db.executemany("INSERT OR REPLACE INTO coin_recent (coin, ts, profitable_ln, profitable_sn, profitable_lu, "
-                            "profitable_su) VALUES (?, ?, ?, ?, ?, ?)", rows)
-        cutoff = int(ts) - RECENT_RETENTION_DAYS * 86400
-        oldest = self.db.execute("SELECT MIN(ts) FROM coin_recent WHERE coin = ''").fetchone()[0]
-        if oldest is not None and oldest < cutoff - 3600:       # at most hourly: the delete scans the table
-            self.db.execute("DELETE FROM coin_recent WHERE ts < ?", (cutoff,))
-        self.db.commit()
-        return len(rows)
-
-    def latest_recent_ts(self) -> Optional[int]:
-        row = self.db.execute("SELECT MAX(ts) FROM coin_recent WHERE coin = ''").fetchone()
-        return row[0] if row and row[0] else None
-
-    def recent_history(self, coin: str, since: float) -> Tuple[List[Tuple[int, bool]], Dict[int, tuple]]:
-        """([(ts, recorded)] of every time, {ts: (wallets long, short, USD long, short)})."""
-        times = [(ts, p is not None) for ts, p in self.db.execute(
-            "SELECT ts, profitable_ln FROM coin_recent WHERE coin = '' AND ts >= ? ORDER BY ts", (int(since),))]
-        vals = {r[0]: tuple(r[1:]) for r in self.db.execute(
-            "SELECT ts, profitable_ln, profitable_sn, profitable_lu, profitable_su FROM coin_recent "
-            "WHERE coin = ? AND ts >= ?", (coin, int(since)))}
-        return times, vals
 
     # --- sweep audit ---------------------------------------------------------------
     def open_run(self, now: float) -> Tuple[int, float, bool]:

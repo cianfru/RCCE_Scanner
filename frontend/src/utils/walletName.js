@@ -107,17 +107,3 @@ export function viewNames(addresses) {
 
 // One name from a viewNames map, falling back to the plain codename.
 export const nameIn = (names, address) => (names && names.get(norm(address))) || codename(address);
-
-// Chart tags for the wallets shown together: the codename's initials ("Arctic Mako" is "AM"),
-// numbered when two wallets in the view share them ("AM", "AM2").
-export function markerTags(addresses) {
-  const out = new Map(), used = new Map();
-  for (const a of (addresses || []).filter(Boolean).map(norm)) {
-    if (out.has(a)) continue;
-    const base = codename(a).split(" ").map(w => w[0]).join("");
-    const k = (used.get(base) || 0) + 1;
-    used.set(base, k);
-    out.set(a, k === 1 ? base : `${base}${k}`);
-  }
-  return out;
-}

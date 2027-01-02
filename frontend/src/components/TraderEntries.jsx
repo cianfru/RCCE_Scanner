@@ -18,7 +18,7 @@ function openedTitle(tr) {
 // Profitable traders holding a coin: the largest few, one row each; their fills and other
 // positions on click, the rest behind "Show all". price: the coin's price now, for the hint
 // under each entry. footer: extra links for the footer row (the card's "New positions").
-export default function TraderEntries({ entries, onShow, loading = false, limit = 5, price = null, footer = null }) {
+export default function TraderEntries({ entries, loading = false, limit = 5, price = null, footer = null }) {
   const [open, setOpen] = useState(null);
   const [all, setAll] = useState(false);
   const { followed, toggle } = useFollowed();
@@ -43,7 +43,6 @@ export default function TraderEntries({ entries, onShow, loading = false, limit 
     <div className="te">
       <div className="te-head">
         <strong>Largest profitable traders</strong>
-        {onShow && <button type="button" className="te-link" onClick={onShow}>Show on chart</button>}
       </div>
       <ul className="te-list">
         <li className="te-cols-head" aria-hidden="true">

@@ -187,16 +187,10 @@ Changing the cohort moves the Radar's trader counts and the stored lean series.
 
 ## Coin page: long and short over time
 
-Under a coin's candles: wallets (or dollars) long above a line and short below it, every 4 hours, for two groups. `GET /api/coin-positioning?coin=BTC&days=30` (an edge feed, cached a minute) returns them; `/api/coin-positioning/recent` has the last 24 hours.
+Under a coin's candles: proven traders (the steady list, below) long above a line and short below it, in wallets or dollars. `GET /api/coin-positioning?coin=BTC&days=30` (an edge feed, cached a minute) has the first hourly reading after each 4h close, 30 days (`proven_readings`); `/api/coin-positioning/recent` has the last 24 hours, one reading an hour. The latest reading is appended, marked `live`.
 
-| Group | Who | Record |
-|---|---|---|
-| Profitable traders | the monthly list (roster rules above) | `trader_lean` `coin:<COIN>` rows, every coin they hold, 400 days. A recorded close without the coin is 0/0. Every 30 minutes in `coin_recent` (cohorts.db, 3 days). |
-| Proven traders | the steady list (below) | `proven_readings`: the first hourly reading after each close, 30 days |
-
-- **Live point:** each group's latest reading is appended, marked `live`.
-- **`roster_rebuilds`** (hyperlens.db): when the profitable-trader list was rebuilt and how many wallets joined and left. A step in the counts at a rebuild is the list changing, not trading; the chart marks rebuilds where 5 or more wallets changed. Rebuilds before the table existed are estimated once from the hourly snapshots (hours in which 5 or more tracked wallets had their first snapshot; who left is not known).
-- Builder-dex (`xyz:`) coins have no rows in either record.
+- **Profitable traders left the chart in January 2027**, with the Trader entries layer that drew their fills: about 85% of that list is replaced every month (`docs/reviews/selection-window-study.md`), so its bars moved with the list as much as with trading. `trader_lean` is still recorded for the Radar and the Market page; `coin_recent` (cohorts.db) is no longer written. `roster_rebuilds` still logs list changes.
+- Builder-dex (`xyz:`) coins are not in the record.
 
 ## Net exposure: shorts covered by spot or staked HYPE (31 Oct 2026)
 

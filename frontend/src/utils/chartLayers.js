@@ -4,13 +4,13 @@
 export const LAYER_LABELS = {
   profiles: "Swing profiles", levels: "Levels", zone: "Pullback zone", opens: "Opens, prior highs and lows",
   averages: "Averages", trend: "Trend line", ribbon: "Ribbon", patterns: "Patterns",
-  entries: "Trader entries", wallets: "Wallet levels",
+  wallets: "Wallet levels",
 };
 
 export const LAYER_GROUPS = [
   { key: "price", label: "Price", items: ["profiles", "levels", "zone", "opens"] },
   { key: "trend", label: "Trend", items: ["averages", "trend", "ribbon", "patterns"] },
-  { key: "traders", label: "Traders", items: ["entries", "wallets"] },
+  { key: "traders", label: "Traders", items: ["wallets"] },
 ];
 
 // The layers one answer of /api/auction serves: read once when any of them is on.
